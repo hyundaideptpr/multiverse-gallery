@@ -241,7 +241,7 @@
   <dt><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd></dt><dd>이동</dd>
   <dt><kbd>Shift</kbd></dt><dd>달리기</dd>
   <dt><kbd>Space</kbd></dt><dd>점프</dd>
-  <dt><kbd>F</kbd></dt><dd>묘목 받기 · 심기</dd>
+  <dt><kbd>F</kbd></dt><dd>미션 행동</dd>
   <dt><kbd>C</kbd></dt><dd>앉기 · 일어서기</dd>
   <dt><kbd>E</kbd></dt><dd>공간 이동</dd>
 </dl>
@@ -273,7 +273,7 @@
       </div>
     </fieldset>
     <dl>
-      <dt>PC</dt><dd>WASD 이동 · 마우스 카메라 회전 · Space 점프 · Shift 달리기 · F 심기 · C 앉기 · E 공간 이동</dd>
+      <dt>PC</dt><dd>WASD 이동 · 마우스 카메라 회전 · Space 점프 · Shift 달리기 · F 미션 행동 · C 앉기 · E 공간 이동</dd>
       <dt>모바일</dt><dd>왼쪽 조이스틱 이동 · 화면 드래그 카메라 회전 · 오른쪽 버튼 점프</dd>
       <dt>공간 이동</dt><dd>초록 테두리 포스터를 누르면 그 사업의 공간으로 이동합니다</dd>
     </dl>
@@ -291,8 +291,8 @@
    ========================================================= */
 const POSTERS = [
   { id: "01", title: "리그린 & 위드림", src: "posters/01.jpg", go: "garden" },
-  { id: "02", title: "여러분이 ESG 히어로입니다", src: "posters/02.jpg" },
-  { id: "03", title: "8만 명의 아이들에게 희망의 빛을", src: "posters/03.jpg" },
+  { id: "02", title: "여러분이 ESG 히어로입니다", src: "posters/02.jpg", go: "hero" },
+  { id: "03", title: "8만 명의 아이들에게 희망의 빛을", src: "posters/03.jpg", go: "light" },
   { id: "04", title: "축구장 36개 크기의 숲", src: "posters/04.jpg", go: "forest" },
   { id: "05", title: "3만 3,000개 협력사와 함께", src: "posters/05.jpg" },
   { id: "06", title: "아이들을 향한 20년의 진심", src: "posters/06.jpg" },
@@ -308,6 +308,9 @@ const DEST = {
   gallery: { name: "멀티버스 전시관" },
   forest: { name: "탄소중립의 숲" },
   garden: { name: "리그린 & 위드림" },
+  hero: { name: "ESG 히어로" },
+  light: { name: "희망의 빛" },
+  harbor: { name: "협력사 상생" },
 };
 
 /* ---------- 파일 경로: 배포본(build.py)은 window.__ASSETS에 data URI를 넣어 줍니다 ---------- */
@@ -648,6 +651,7 @@ const FOREST_ART = ["bg_forest.jpg", "gr_grass.jpg", "gr_dirt.jpg",
 function pathX(z) { return 2.6 * Math.sin(z * 0.11); } // 산책로가 굽는 모양
 const BENCHES = [{ x: -6.2, z: 8.2, yaw: 0.9 }, { x: 3.4, z: -9.5, yaw: 0.2 }]; // yaw = 앞면이 향하는 쪽
 const BOARD_FIT = { x: -0.022, y: 0.426, h: 0.455, depth: 0.5 }; // 안내판에서 포스터가 붙는 자리(폭·높이 대비 비율)
+const ROTOR_FIT = { y: 0.9, f: 0.17 }; // 풍력 탑에서 날개 축이 달리는 자리(탑 높이 대비 높이·앞으로 나온 정도)
 const CAN = { yaw: 0, tiltX: 0.9, tiltZ: 0 }; // 물뿌리개 모델의 주둥이 방향 보정과 기울이는 축
 const PLANT_SPOTS = [{ x: -3.6, z: 13.5 }, { x: 4.6, z: 6.5 }, { x: -4.2, z: -1.5 }]; // 나무 심기 미션 자리
 // 힉스필드로 3D 변환한 소품. 파일(assets/models/p_이름.glb + assets/game/p_이름.jpg)이 있으면 그림 대신 세웁니다.
@@ -682,16 +686,20 @@ function solids(model, items, painted) {
   const group = new THREE.Group();
   const count = items.length, small = count > 0 && items[0].h < 2.2;
   let mat;
-  if (painted) {
+  if (painted === true || painted === "plain") {
     mat = new THREE.MeshBasicMaterial({ map: model.tex });
     mat.color.setScalar(small ? 1.3 : 1.14); // 3D 변환 텍스처가 2D 그림보다 어두워서 밝힘
     mat.onBeforeCompile = swayPatch("", small);
     mat.customProgramCacheKey = () => "paintedSolid" + small;
-  } else mat = new THREE.MeshStandardMaterial({ map: model.tex, roughness: 1, metalness: 0 });
+  } else {
+    mat = new THREE.MeshStandardMaterial({ map: model.tex, roughness: 1, metalness: 0 });
+    if (painted && painted.glow) { mat.emissiveMap = model.tex; mat.emissive = new THREE.Color().setScalar(painted.glow); } // 밤 공간: 제 색으로 은은하게 빛남
+    if (painted && painted.sway) { mat.onBeforeCompile = swayPatch("", small); mat.customProgramCacheKey = () => "litSway" + small; }
+  }
   const im = new THREE.InstancedMesh(model.geo, mat, count);
   const d = new THREE.Object3D();
   items.forEach((it, i) => {
-    d.position.set(it.x, 0, it.z);
+    d.position.set(it.x, it.y || 0, it.z);
     d.rotation.set(0, it.yaw == null ? (Math.sin(it.x * 12.9898 + it.z * 78.233) * 43758.5453 % 1) * 6.283 : it.yaw, 0);
     d.scale.setScalar(it.h);
     d.updateMatrix();
@@ -1600,6 +1608,1394 @@ function buildGarden() {
   });
 }
 
+/* ---------- 공간 공통 부품 (2월 공간부터 사용) ---------- */
+const kSeg = (t, a, b) => Math.min(1, Math.max(0, (t - a) / (b - a)));
+const kEase = k => k * k * (3 - 2 * k);
+const kMix = (a, b, k) => a + (b - a) * k;
+const kBack = k => { const c = 1.70158; k = Math.min(1, k) - 1; return 1 + (c + 1) * k * k * k + c * k * k; };
+
+// 하늘·안개·먼 풍경·조명·풀밭을 한 번에 깝니다. 배경 그림에서 하늘색과 안개색을 뽑습니다.
+function kitBase(s, bg, ground, opt) { // opt: tint(x,z,n) 바닥 얼룩색, height(x,z) 지형, lit 조명 받는 바닥, segs 바닥 분할 수, night 기본 조명 생략,
+  // noGround 바닥 생략(물 위 공간), horizon 배경 그림에서 지평선·수평선의 높이(아래에서부터의 비율), drop 배경을 더 내릴 높이, rotate 배경 돌리기
+  opt = opt || {};
+  const probe = document.createElement("canvas");
+  probe.width = 8; probe.height = 64;
+  const pg = probe.getContext("2d");
+  pg.drawImage(bg.image, 0, 0, 8, 64);
+  const pick = row => { const d = pg.getImageData(4, row, 1, 1).data; return new THREE.Color(d[0] / 255, d[1] / 255, d[2] / 255); };
+  const mist = pick(37);
+  s.background = pick(1);
+  const fog = { color: mist, near: 40, far: 150 };
+  s.fog = new THREE.Fog(mist.getHex(), fog.near, fog.far);
+  const bgR = 185, bgH = (2 * Math.PI * bgR / 4) * (1520 / 2688);
+  bg.wrapS = THREE.MirroredRepeatWrapping;
+  bg.repeat.set(4, 1);
+  const far = new THREE.Mesh(new THREE.CylinderGeometry(bgR, bgR, bgH, 72, 1, true), new THREE.MeshBasicMaterial({ map: bg, side: THREE.BackSide, fog: false, depthWrite: false }));
+  far.position.y = bgH / 2 - (opt.horizon == null ? 0.087 : opt.horizon) * bgH + (opt.drop || 0);
+  far.rotation.y = opt.rotate || 0;
+  far.renderOrder = -1;
+  s.add(far);
+  if (!opt.night) {
+    s.add(new THREE.HemisphereLight(0xffffff, 0xbfd6b0, 1.0));
+    const sun = new THREE.DirectionalLight(0xfff3dc, 0.55);
+    sun.position.set(16, 40, 14);
+    s.add(sun);
+  }
+  if (opt.noGround) return fog;
+  ground.wrapS = ground.wrapT = THREE.MirroredRepeatWrapping;
+  ground.repeat.set(400 / 9, 400 / 9);
+  const segs = opt.segs || 72;
+  const geo = new THREE.PlaneGeometry(400, 400, segs, segs);
+  geo.rotateX(-Math.PI / 2);
+  const gp = geo.attributes.position, gc = new Float32Array(gp.count * 3);
+  for (let i = 0; i < gp.count; i++) {
+    const x = gp.getX(i), z = gp.getZ(i);
+    const n = Math.sin(x * 0.071 + 1.3) * Math.sin(z * 0.093 + 0.4) * 0.6 + Math.sin(x * 0.23 + z * 0.11) * Math.sin(z * 0.19 - x * 0.07) * 0.4;
+    gc.set(opt.tint ? opt.tint(x, z, n) : [0.94 + n * 0.08, 0.96 + n * 0.06, 0.92 + n * 0.11], i * 3);
+    if (opt.height) gp.setY(i, opt.height(x, z));
+  }
+  geo.setAttribute("color", new THREE.BufferAttribute(gc, 3));
+  if (opt.height) geo.computeVertexNormals();
+  s.add(new THREE.Mesh(geo, opt.lit
+    ? new THREE.MeshStandardMaterial({ map: ground, vertexColors: true, roughness: 1, metalness: 0 })
+    : new THREE.MeshBasicMaterial({ map: ground, vertexColors: true })));
+  return fog;
+}
+// 포장길: 곧은 길(strip)과 둥근 광장(round)
+function kitPaving(s, tex, lit) { // lit: 조명을 받는 포장(밤 공간)
+  tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+  const edge = canvasTexture(64, 4, (g, w, h) => {
+    const grd = g.createLinearGradient(0, 0, w, 0);
+    grd.addColorStop(0, "#000"); grd.addColorStop(0.2, "#fff"); grd.addColorStop(0.8, "#fff"); grd.addColorStop(1, "#000");
+    g.fillStyle = grd; g.fillRect(0, 0, w, h);
+  });
+  edge.encoding = THREE.LinearEncoding;
+  edge.wrapT = THREE.RepeatWrapping;
+  return {
+    strip(x0, z0, x1, z1, w) {
+      const len = Math.hypot(x1 - x0, z1 - z0), nx = (z1 - z0) / len * w / 2, nz = -(x1 - x0) / len * w / 2;
+      const geo = new THREE.BufferGeometry();
+      geo.setAttribute("position", new THREE.Float32BufferAttribute([x0 - nx, 0.02, z0 - nz, x0 + nx, 0.02, z0 + nz, x1 - nx, 0.02, z1 - nz, x1 + nx, 0.02, z1 + nz], 3));
+      geo.setAttribute("uv", new THREE.Float32BufferAttribute([0, 0, 1, 0, 0, len / w, 1, len / w], 2));
+      geo.setIndex([0, 1, 2, 1, 3, 2]);
+      const m = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ map: tex, alphaMap: edge, transparent: true, depthWrite: false, side: THREE.DoubleSide }));
+      m.renderOrder = 1;
+      s.add(m);
+    },
+    round(x, z, size, y) {
+      const t = canvasTexture(1024, 1024, (g, w, h) => {
+        const tile = w * 3.6 / size;
+        g.save(); g.scale(tile / tex.image.width, tile / tex.image.height);
+        g.fillStyle = g.createPattern(tex.image, "repeat");
+        g.fillRect(0, 0, w * tex.image.width / tile, h * tex.image.height / tile);
+        g.restore();
+        g.globalCompositeOperation = "destination-in";
+        const grd = g.createRadialGradient(w / 2, h / 2, w * 0.4, w / 2, h / 2, w / 2);
+        grd.addColorStop(0, "rgba(0,0,0,1)"); grd.addColorStop(1, "rgba(0,0,0,0)");
+        g.fillStyle = grd; g.fillRect(0, 0, w, h);
+      });
+      const geo = new THREE.PlaneGeometry(size, size);
+      geo.rotateX(-Math.PI / 2);
+      const m = new THREE.Mesh(geo, lit
+        ? new THREE.MeshStandardMaterial({ map: t, transparent: true, depthWrite: false, roughness: 1, metalness: 0 })
+        : new THREE.MeshBasicMaterial({ map: t, transparent: true, depthWrite: false }));
+      m.position.set(x, (y || 0) + 0.03, z);
+      m.renderOrder = 2;
+      s.add(m);
+    },
+  };
+}
+// 3D 소품 배치: put으로 모았다가 flush에서 종류별로 한 번에 그립니다.
+function kitProps(s, M3, paint, colliders, heightFn) { // heightFn: 지형 높이(언덕이 있는 공간)
+  const batch = {}, shadows = [];
+  return {
+    put(name, x, z, h, o) {
+      o = o || {};
+      if (!M3[name]) return;
+      const y = heightFn ? heightFn(x, z) : 0;
+      (batch[name] = batch[name] || []).push({ x, y, z, h, yaw: o.yaw });
+      if (o.shadow !== 0) shadows.push({ x, y, z, w: h * (o.shadow || 0.8) });
+      if (o.solid) colliders.push({ x, z, r: o.solid });
+    },
+    flush() {
+      for (const name in batch) s.add(solids(M3[name], batch[name], paint[name]));
+      const geo = new THREE.PlaneGeometry(1, 1);
+      geo.rotateX(-Math.PI / 2);
+      const sh = new THREE.InstancedMesh(geo, new THREE.MeshBasicMaterial({ map: blobTex, transparent: true, depthWrite: false }), shadows.length);
+      const d = new THREE.Object3D();
+      shadows.forEach((q, i) => { d.position.set(q.x, (q.y || 0) + 0.05, q.z); d.scale.set(q.w, 1, q.w * 0.62); d.updateMatrix(); sh.setMatrixAt(i, d.matrix); });
+      sh.renderOrder = 3;
+      sh.frustumCulled = false;
+      s.add(sh);
+    },
+  };
+}
+// 안내판 모델에 그림 한 장을 붙여 세웁니다(포스터, 포스터에서 잘라 낸 그림).
+function kitBoard(s, M3, tex, x, z, ry, bH, colliders, y) {
+  const g = new THREE.Group();
+  g.position.set(x, y || 0, z);
+  g.rotation.y = ry;
+  if (!M3.board) return g;
+  const bW = bH * 898 / 1024;
+  const bm = new THREE.Mesh(M3.board.geo, new THREE.MeshStandardMaterial({ map: M3.board.tex, roughness: 1, metalness: 0 }));
+  bm.scale.setScalar(bH);
+  g.add(bm);
+  M3.board.geo.computeBoundingBox();
+  const ar = tex.image.width / tex.image.height, maxW = bH * 0.455, maxH = bH * BOARD_FIT.h;
+  const pH = Math.min(maxH, maxW / ar), pW = pH * ar;
+  const sheet = new THREE.Mesh(new THREE.PlaneGeometry(pW, pH), new THREE.MeshBasicMaterial({ map: tex }));
+  sheet.position.set(BOARD_FIT.x * bW, BOARD_FIT.y * bH, M3.board.geo.boundingBox.max.z * bH * BOARD_FIT.depth + 0.02);
+  g.add(sheet);
+  s.add(g);
+  if (colliders) colliders.push({ x, z, r: bH * 0.3 });
+  return g;
+}
+// 반짝임·먼지 같은 알갱이 한 묶음
+function kitSparks(s, tex, count, color, size, gravity) {
+  const p = new Float32Array(count * 3).fill(-99), v = new Float32Array(count * 3), geo = new THREE.BufferGeometry();
+  geo.setAttribute("position", new THREE.BufferAttribute(p, 3));
+  const pts = new THREE.Points(geo, new THREE.PointsMaterial({ map: tex, color, size, transparent: true, opacity: 0, depthWrite: false }));
+  pts.frustumCulled = false;
+  s.add(pts);
+  let life = 0;
+  return {
+    burst(x, y, z, spread, up) {
+      for (let i = 0; i < count; i++) {
+        const a = Math.random() * Math.PI * 2, sp = (0.3 + Math.random()) * spread;
+        p.set([x, y, z], i * 3);
+        v.set([Math.cos(a) * sp, up * (0.5 + Math.random()), Math.sin(a) * sp], i * 3);
+      }
+      life = 1;
+    },
+    step(dt) {
+      if (life <= 0) return;
+      life -= dt * 0.9;
+      for (let i = 0; i < count; i++) {
+        v[i * 3 + 1] -= gravity * dt;
+        p[i * 3] += v[i * 3] * dt; p[i * 3 + 1] += v[i * 3 + 1] * dt; p[i * 3 + 2] += v[i * 3 + 2] * dt;
+      }
+      geo.attributes.position.needsUpdate = true;
+      pts.material.opacity = Math.max(0, life) * 0.95;
+    },
+  };
+}
+// 연출 카메라: 동작하는 동안 캐릭터 앞쪽 옆으로 돌아갔다가 끝나면 돌아옵니다. a에 시작 시점(camYaw·camPitch·camDist)을 담아 둡니다.
+function kitCine(a, t, dur, side, pitchTo, wide) { // wide: { dist 배율, lift 바라보는 높이 올림 } 키 큰 소품까지 담을 때
+  const ck = kEase(kSeg(t, 0, 0.6)) * (1 - kEase(kSeg(t, dur - 0.5, dur)));
+  const want = heroYaw + Math.PI + (side || 0.85), turnBy = Math.atan2(Math.sin(want - a.camYaw), Math.cos(want - a.camYaw));
+  yaw = a.camYaw + turnBy * ck; pitch = kMix(a.camPitch, pitchTo == null ? 0.34 : pitchTo, ck); CAM.dist = kMix(a.camDist, a.camDist * (wide ? wide.dist : 0.92), ck);
+  if (wide) CAM.height = CHAR_DEFS[charId].cam.height + wide.lift * ck;
+}
+
+/* ---------- 히어로 망토: 2월 미션을 마치면 받습니다. 캐릭터 등 뒤에서 펄럭입니다. ---------- */
+const capeU = { uTime: billU.uTime, uFlutter: { value: 0 } };
+const capeGeo = new THREE.PlaneGeometry(1, 1, 6, 10);
+capeGeo.translate(0, -0.5, 0); // 위쪽 끝이 목에 걸리도록
+const cape = new THREE.Mesh(capeGeo, new THREE.ShaderMaterial({
+  side: THREE.DoubleSide, uniforms: capeU,
+  vertexShader: `
+    uniform float uTime; uniform float uFlutter;
+    varying float vDown; varying float vFold;
+    void main() {
+      vec3 p = position;
+      float d = -p.y;                                   // 0 = 목, 1 = 끝자락
+      float wave = sin(uTime * 5.0 + p.x * 5.0 + d * 5.0) * 0.08 * d * (0.5 + uFlutter);
+      p.z += d * (0.22 + uFlutter * 0.55) + wave;       // 아래로 갈수록 뒤로 뜨고, 걸으면 더 날립니다
+      p.x *= 1.0 + d * 0.3;
+      vDown = d; vFold = wave;
+      gl_Position = projectionMatrix * modelViewMatrix * vec4(p, 1.0);
+    }`,
+  fragmentShader: `
+    varying float vDown; varying float vFold;
+    void main() {
+      vec3 col = mix(vec3(0.20, 0.66, 0.42), vec3(0.11, 0.47, 0.30), vDown);
+      col += vFold * 1.6;
+      if (vDown > 0.9) col = vec3(1.0, 0.86, 0.2);      // 노란 끝단
+      gl_FragColor = vec4(col, 1.0);
+    }`,
+}));
+cape.frustumCulled = false;
+let capeOn = false;
+function fitCape() {
+  if (!capeOn) return;
+  const c = CHAR_DEFS[charId].cape;
+  cape.scale.set(c.w, c.len, c.len);
+  cape.position.set(0, c.y, c.z);
+  heroBody.add(cape);
+}
+
+/* ---------- ESG 히어로 언덕 (2월 포스터) ----------
+   가운데 지구본 광장에서 세 구역으로 갈라집니다: 스코프 1(사옥), 스코프 2(풍력·태양광), 스코프 3(배송차).
+   미션: 포스터의 실천 활동 세 가지(컴퓨터 절전모드, 종이 타올 줄이기, 다회용 컵)를 하면 히어로 망토를 받습니다.
+   표지판 그림과 수치는 모두 포스터에서 잘라 낸 것입니다. */
+const HERO_PROPS = ["desk", "washstand", "cart", "tumbler", "turbine", "rotor", "solar", "office", "truck", "globe"];
+// 실천 활동 자리. at = 소품 위치, yaw = 소품 앞면 방향, from = 소품 기준으로 물건이 나오는 지점(오른쪽·높이·앞)
+const HERO_TASKS = [
+  { id: "pc", text: "컴퓨터 절전모드 사용하기", prop: "hero_desk", h: 1.7, reach: 1.4, x: -6.5, z: -12.5, yaw: 0.48, from: { r: 0, y: 1.38, f: 0.12 }, board: { x: -10.4, z: -10.6, ry: 0.85 } },
+  { id: "towel", text: "종이 타올 사용 줄이기", prop: "hero_washstand", h: 2.0, reach: 1.3, x: 12.5, z: 7, yaw: -2.08, from: { r: 0.3, y: 1.5, f: 0.2 }, board: { x: 15.6, z: 4.4, ry: -1.9 } },
+  { id: "cup", text: "다회용 컵 사용하기", prop: "hero_cart", h: 3.0, reach: 1.8, x: 13, z: -11.5, yaw: -0.85, from: { r: 0, y: 1.4, f: 0.55 }, board: { x: 9.2, z: -14.6, ry: -0.35 } },
+];
+function buildHero() {
+  const ART = ["bg_hero.jpg", "gr_grass.jpg", "gr_brick.jpg", "hero_scope1.jpg", "hero_scope2.jpg", "hero_scope3.jpg", "hero_act_pc.jpg", "hero_act_towel.jpg", "hero_act_cup.jpg"];
+  const arts = Promise.all([...ART.map(n => loadTex("assets/game/" + n)), loadTex("posters/02.jpg")]);
+  const models = loadSolids([...HERO_PROPS.map(n => "hero_" + n), "tree_round", "tree_twin", "tree_pine", "tree_cypress", "bush", "flowers", "bench", "board", "gate"]);
+  return Promise.all([arts, models]).then(([list, M3]) => {
+    const T = {};
+    ART.forEach((n, i) => { T[n.split(".")[0]] = list[i]; });
+    const posterTex = list[list.length - 1];
+    const s = new THREE.Scene();
+    const spots = [], clickables = [], colliders = [];
+    const C = { x: 0, z: 2, r: 30 };
+    kitBase(s, T.bg_hero, T.gr_grass);
+    const pave = kitPaving(s, T.gr_brick);
+    pave.strip(0, 34, 0, -19, 3.6);
+    pave.strip(-16, -2, 16, -2, 3.6);
+    pave.round(0, 0, 17);
+    pave.round(0, 29, 8);
+
+    const rand = rng(202602);
+    const PAINT = { tree_round: true, tree_twin: true, tree_pine: true, tree_cypress: true, bush: true, flowers: "plain" };
+    const kit = kitProps(s, M3, PAINT, colliders);
+    const keep = [{ x: 0, z: 0, r: 9.5 }, { x: -18, z: -4, r: 7 }, { x: 18, z: -5, r: 5 }, { x: 0, z: 31, r: 5 }, { x: -5.5, z: 20, r: 3.4 }, { x: 0, z: -23, r: 11 },
+      ...HERO_TASKS.flatMap(t => [{ x: t.x, z: t.z, r: 4.2 }, { x: t.board.x, z: t.board.z, r: 2.4 }])];
+    const free = (x, z, pad) => Math.abs(x) > 2.6 + pad && (Math.abs(z + 2) > 2.6 + pad || Math.abs(x) > 17) && !keep.some(k => Math.hypot(x - k.x, z - k.z) < k.r + pad);
+
+    kit.put("gate", 0, 31.5, 6.2, { yaw: Math.PI, shadow: 0 });
+    kit.put("hero_globe", 0, 0, 4.8, { yaw: 0.4, shadow: 0.9, solid: 2.3 });
+    // 스코프 1: 기업이 소유하고 관리하는 자원 → 사옥
+    kit.put("hero_office", -18, -4, 9.5, { yaw: Math.PI / 2, shadow: 0.9, solid: 4.6 });
+    // 스코프 2: 구입한 에너지 → 풍력·태양광
+    const TURBINES = [{ x: -8.5, z: -23, h: 12 }, { x: 0, z: -26.5, h: 14 }, { x: 8.5, z: -23, h: 12 }];
+    for (const t of TURBINES) kit.put("hero_turbine", t.x, t.z, t.h, { yaw: 0, shadow: 0.25, solid: 0.9 });
+    kit.put("hero_solar", -5.2, -18.5, 2.3, { yaw: 0.25, solid: 1.6, shadow: 1.2 });
+    kit.put("hero_solar", 5.2, -18.5, 2.3, { yaw: -0.25, solid: 1.6, shadow: 1.2 });
+    // 스코프 3: 공급망과 제품 소비 → 배송차
+    kit.put("hero_truck", 18.5, -4.5, 3.3, { yaw: -1.25, shadow: 1.2, solid: 2.6 });
+    // 실천 활동 자리
+    for (const t of HERO_TASKS) kit.put(t.prop, t.x, t.z, t.h, { yaw: t.yaw, shadow: 0.9, solid: t.h * 0.42 });
+    const BENCH = [{ x: -5.6, z: 6.2, yaw: 2.4 }, { x: 5.6, z: 6.2, yaw: -2.4 }];
+    for (const b of BENCH) kit.put("bench", b.x, b.z, 1.25, { yaw: b.yaw, solid: 0.8 });
+    // 나무와 풀
+    const TREES = [["tree_round", 6.5, 2.2], ["tree_twin", 6.5, 2], ["tree_pine", 8, 2.5], ["tree_cypress", 6, 2.2], ["tree_round", 7, 2]];
+    const placed = [];
+    for (let n = 0, tries = 0; n < 84 && tries < 6000; tries++) {
+      const inner = n < 12, a = rand() * Math.PI * 2, r = inner ? 12 + rand() * 16 : C.r + 2 + Math.pow(rand(), 1.3) * 34;
+      const x = C.x + Math.cos(a) * r, z = C.z + Math.sin(a) * r;
+      if (!free(x, z, inner ? 1.8 : 0.6) || placed.some(q => Math.hypot(q.x - x, q.z - z) < (inner ? 6 : 3.4))) continue;
+      placed.push({ x, z });
+      const t = TREES[Math.floor(rand() * TREES.length)];
+      kit.put(t[0], x, z, t[1] + rand() * t[2], { shadow: 0.6, solid: r < C.r + 5 ? 0.5 : 0 });
+      n++;
+    }
+    for (const [name, count, h, dh] of [["bush", 34, 1.0, 0.4], ["flowers", 54, 0.75, 0.3]]) {
+      for (let n = 0, tries = 0; n < count && tries < 3000; tries++) {
+        const a = rand() * Math.PI * 2, r = Math.sqrt(rand()) * (C.r + 8);
+        const x = C.x + Math.cos(a) * r, z = C.z + Math.sin(a) * r;
+        if (!free(x, z, 0.2)) continue;
+        kit.put(name, x, z, h + rand() * dh, { shadow: 0.7 });
+        n++;
+      }
+    }
+    kit.flush();
+
+    // 풍력 날개: 탑 꼭대기에서 돕니다.
+    const rotors = [];
+    if (M3.hero_rotor) {
+      const rmat = new THREE.MeshStandardMaterial({ map: M3.hero_rotor.tex, roughness: 1, metalness: 0 });
+      const rp = M3.hero_rotor.geo.attributes.position;
+      let hubX = 0, hubY = 0;
+      for (let i = 0; i < rp.count; i++) { hubX += rp.getX(i); hubY += rp.getY(i); }
+      hubX /= rp.count; hubY /= rp.count;
+      for (const t of TURBINES) {
+        const hub = new THREE.Group(), spin = new THREE.Group(), D = t.h * 0.72;
+        hub.position.set(t.x, t.h * ROTOR_FIT.y, t.z + t.h * ROTOR_FIT.f);
+        const blade = new THREE.Mesh(M3.hero_rotor.geo, rmat);
+        blade.scale.setScalar(D);
+        blade.position.set(-hubX * D, -hubY * D, 0); // 날개 축(정점 무게중심)이 회전 중심에 오도록
+        spin.add(blade);
+        hub.add(spin);
+        s.add(hub);
+        rotors.push({ spin, speed: 0.7 + rand() * 0.5 });
+      }
+    }
+
+    // 안내판: 02 포스터, 스코프 설명 셋(포스터에서 잘라 낸 그림)
+    kitBoard(s, M3, posterTex, -5.5, 20, 0.5, 5, colliders);
+    spots.push({ key: "board", tag: "02", text: "여러분이 ESG 히어로입니다", x: -4.6, z: 21.8 });
+    kitBoard(s, M3, T.hero_scope1, -10.2, -5.6, 1.15, 3.6, colliders);
+    spots.push({ key: "s1", tag: "스코프 1", text: "직접 배출 · 기업이 소유하고 관리하는 자원에서 발생하는 온실가스 배출량", r: 3, x: -8.8, z: -4.9 });
+    kitBoard(s, M3, T.hero_scope2, 3.6, -11.4, -0.3, 3.6, colliders);
+    spots.push({ key: "s2", tag: "스코프 2", text: "간접 배출 · 기업이 구입한 에너지 사용으로 발생하는 온실가스 배출량", r: 3, x: 3.2, z: -9.8 });
+    kitBoard(s, M3, T.hero_scope3, 10.2, -5.6, -1.15, 3.6, colliders);
+    spots.push({ key: "s3", tag: "스코프 3", text: "기타 간접 배출 · 기업의 공급망과 제품 소비로 발생하는 온실가스 배출량", r: 3, x: 8.8, z: -4.9 });
+
+    // 전시관으로 돌아가는 문
+    const door = new THREE.Mesh(new THREE.BoxGeometry(5, 6, 1.2), new THREE.MeshBasicMaterial({ visible: false }));
+    door.position.set(0, 3, 31.5);
+    door.userData.go = "gallery";
+    s.add(door);
+    clickables.push(door);
+    spots.push({ key: "back", tag: "EXIT", text: "전시관으로 돌아가기", label: "이동", go: "gallery", r: 2.4, x: 0, z: 30.6 });
+    for (const b of BENCH) {
+      const fx = Math.sin(b.yaw), fz = Math.cos(b.yaw);
+      spots.push({
+        key: "hbench" + b.x, tag: "쉼터", text: "벤치에 앉기", label: "앉기", hot: "KeyC", r: 2.1, x: b.x + fx * 0.9, z: b.z + fz * 0.9,
+        on: () => !seated,
+        act: () => { seated = { x: b.x + fx * 0.12, y: 0.52, z: b.z + fz * 0.12, yaw: b.yaw + Math.PI, outX: b.x + fx * 1.25, outZ: b.z + fz * 1.25 }; },
+      });
+    }
+
+    // 알갱이: 떠다니는 빛가루, 반짝임
+    const dot = canvasTexture(32, 32, (g, w, h) => {
+      const grd = g.createRadialGradient(w / 2, h / 2, 0, w / 2, h / 2, w / 2);
+      grd.addColorStop(0, "rgba(255,255,255,1)"); grd.addColorStop(1, "rgba(255,255,255,0)");
+      g.fillStyle = grd; g.fillRect(0, 0, w, h);
+    });
+    const M = 140, mp = new Float32Array(M * 3);
+    for (let i = 0; i < M; i++) mp.set([C.x + (rand() - 0.5) * 70, 0.6 + rand() * 6, C.z + (rand() - 0.5) * 70], i * 3);
+    const moteGeo = new THREE.BufferGeometry();
+    moteGeo.setAttribute("position", new THREE.BufferAttribute(mp, 3));
+    const motes = new THREE.Points(moteGeo, new THREE.PointsMaterial({ map: dot, color: 0xf4ffd9, size: 0.17, transparent: true, opacity: 0.85, depthWrite: false }));
+    s.add(motes);
+    const spark = kitSparks(s, dot, 60, 0xfff1a0, 0.22, 2.4);
+
+    // ---------- 미션: ESG 히어로 실천 활동 세 가지 ----------
+    const missionEl = document.getElementById("mission");
+    const mission = { done: 0, total: HERO_TASKS.length, party: 0 };
+    function showMission() {
+      const all = mission.done === mission.total;
+      missionEl.classList.toggle("done", all);
+      missionEl.innerHTML = all
+        ? `<b>ESG 히어로 실천 ${mission.total}/${mission.total}</b>여러분이 ESG 히어로입니다`
+        : `<b>ESG 히어로 실천 ${mission.done}/${mission.total}</b>실천 활동 세 가지를 찾아 해 보세요`;
+    }
+    // 소품 기준 좌표(오른쪽 r, 높이 y, 앞 f)를 공간 좌표로
+    const local = (t, o) => ({ x: t.x + Math.cos(t.yaw) * o.r + Math.sin(t.yaw) * o.f, y: o.y, z: t.z - Math.sin(t.yaw) * o.r + Math.cos(t.yaw) * o.f });
+    // 모니터 불빛(절전 전에는 켜져 있음)과 Zzz
+    const glowMat = new THREE.MeshBasicMaterial({ map: dot, color: 0xbfe9ff, transparent: true, opacity: 0.9, depthWrite: false, blending: THREE.AdditiveBlending, fog: false });
+    const glow = new THREE.Mesh(new THREE.PlaneGeometry(1.5, 1.5), glowMat);
+    const zTex = canvasTexture(64, 64, (g, w, h) => {
+      g.font = "700 54px 'IBM Plex Sans KR', sans-serif"; g.textAlign = "center"; g.textBaseline = "middle";
+      g.lineWidth = 8; g.strokeStyle = "#ffffff"; g.strokeText("Z", w / 2, h / 2 + 2);
+      g.fillStyle = "#2c4a7a"; g.fillText("Z", w / 2, h / 2 + 2);
+    });
+    const zzz = [0, 1, 2].map(() => {
+      const m = new THREE.Mesh(new THREE.PlaneGeometry(0.5, 0.5), new THREE.MeshBasicMaterial({ map: zTex, transparent: true, opacity: 0, depthWrite: false, fog: false }));
+      s.add(m);
+      return m;
+    });
+    const sheet = new THREE.Mesh(new THREE.PlaneGeometry(0.34, 0.4), new THREE.MeshBasicMaterial({ color: 0xffffff, side: THREE.DoubleSide }));
+    sheet.visible = false;
+    s.add(sheet, glow);
+    const cup = M3.hero_tumbler ? new THREE.Mesh(M3.hero_tumbler.geo, new THREE.MeshStandardMaterial({ map: M3.hero_tumbler.tex, roughness: 1, metalness: 0 })) : null;
+    if (cup) { cup.visible = false; s.add(cup); }
+
+    const DUR = 3.6;
+    const tasks = HERO_TASKS.map(t => {
+      const stand = { x: t.x + Math.sin(t.yaw) * t.reach, z: t.z + Math.cos(t.yaw) * t.reach }; // 소품 앞에 서는 자리
+      const board = kitBoard(s, M3, T["hero_act_" + t.id], t.board.x, t.board.z, t.board.ry, 3.6, null);
+      board.scale.setScalar(0.0001);
+      board.visible = false;
+      const task = { ...t, stand, board, done: false, pop: 0, src: local(t, t.from) };
+      spots.push({
+        key: "task" + t.id, tag: "실천", text: t.text, label: "실천", hot: "KeyF", r: 2.6, x: stand.x, z: stand.z,
+        on: () => !task.done && !acting,
+        act: () => {
+          heroYaw = Math.atan2(-(t.x - stand.x), -(t.z - stand.z));
+          acting = { kind: "hero", t: 0, dur: DUR, task, fromX: pos.x, fromZ: pos.z, camYaw: yaw, camPitch: pitch, camDist: CAM.dist, lit: false, done: () => {
+            task.done = true; mission.done++;
+            colliders.push({ x: t.board.x, z: t.board.z, r: 1.1 });
+            CAM.dist = CHAR_DEFS[charId].cam.dist;
+            if (mission.done === mission.total) mission.party = 0.0001;
+            showMission();
+          } };
+        },
+      });
+      return task;
+    });
+    {
+      const g0 = tasks[0].src;
+      glow.position.set(g0.x, g0.y, g0.z);
+    }
+
+    let mt = 0;
+    function update(dt) {
+      mt += dt;
+      motes.rotation.y = mt * 0.012;
+      motes.position.y = Math.sin(mt * 0.4) * 0.35;
+      for (const r of rotors) r.spin.rotation.z += dt * r.speed;
+      const P = heroPose;
+      for (const k in P) P[k] = 0;
+      const hold = CHAR_DEFS[charId].hold;
+      const fx = -Math.sin(heroYaw), fz = -Math.cos(heroYaw);
+      const hand = { x: pos.x + fx * hold.f, y: pos.y + hold.y + 0.12, z: pos.z + fz * hold.f };
+      glow.rotation.y = yaw;
+      glowMat.opacity = tasks[0].done ? 0 : 0.55 + Math.sin(mt * 3) * 0.12;
+      sheet.visible = false;
+      if (cup) cup.visible = false;
+      let zOn = 0;
+
+      if (acting && acting.kind === "hero") {
+        const a = acting, t = a.t, task = a.task, k0 = kEase(kSeg(t, 0, 0.35));
+        pos.x = kMix(a.fromX, task.stand.x, k0); pos.z = kMix(a.fromZ, task.stand.z, k0);
+        kitCine(a, t, DUR, -2.0); // 캐릭터 오른쪽 뒤에서: 캐릭터와 소품이 나란히 보이게
+        P.armsFwd = 1;
+        const cheer = Math.sin(kSeg(t, DUR - 0.8, DUR) * Math.PI);
+        P.cheer = cheer; P.hop = cheer * 0.28;
+        if (cheer > 0) P.armsFwd = 1 - kSeg(t, DUR - 0.8, DUR - 0.6);
+        if (task.id === "pc") { // 자판을 두드리다 절전 버튼을 누르면 화면 불빛이 꺼지고 Zzz가 떠오릅니다
+          const typing = kSeg(t, 0.4, 0.6) * (1 - kSeg(t, 1.4, 1.5));
+          P.armsPitch = 0.25 + Math.sin(t * 22) * 0.12 * typing;
+          P.bend = 0.12 + 0.18 * Math.sin(kSeg(t, 1.4, 1.9) * Math.PI);
+          glowMat.opacity = 0.7 * (1 - kEase(kSeg(t, 1.5, 2.1)));
+          zOn = kSeg(t, 1.9, 2.1);
+        } else if (task.id === "towel") { // 종이 타올 한 장이 나와 손으로 내려옵니다. 손을 털어 말립니다
+          const k = kEase(kSeg(t, 0.5, 1.5));
+          sheet.visible = t > 0.45 && t < 2.7;
+          sheet.position.set(kMix(task.src.x, hand.x, k), kMix(task.src.y, hand.y, k) + Math.sin(k * Math.PI) * 0.25, kMix(task.src.z, hand.z, k));
+          sheet.rotation.set(Math.sin(t * 9) * 0.5 * (1 - k) + 1.2 * k, yaw, Math.sin(t * 7) * 0.4 * (1 - k));
+          sheet.scale.setScalar(1 - kSeg(t, 2.3, 2.7));
+          const dry = kSeg(t, 1.5, 1.7) * (1 - kSeg(t, 2.5, 2.7));
+          P.armsPitch = 0.3 + Math.sin(t * 16) * 0.2 * dry;
+          P.digAmt = 0.45 * dry; P.digPhase = t * 14;
+          P.bend = 0.1;
+        } else if (cup) { // 다회용 컵이 수레에서 손으로 건너오고, 번쩍 들어 올립니다
+          const k = kEase(kSeg(t, 0.5, 1.4)), lift = kEase(kSeg(t, 1.5, 2.1)) * (1 - kSeg(t, DUR - 0.5, DUR - 0.2));
+          cup.visible = t > 0.45;
+          const s0 = hold.tool * 0.36;
+          cup.scale.setScalar(s0 * (1 - kSeg(t, DUR - 0.35, DUR - 0.05)));
+          cup.position.set(kMix(task.src.x, hand.x, k), kMix(task.src.y, hand.y - 0.1, k) + Math.sin(k * Math.PI) * 0.3 + lift * 0.42, kMix(task.src.z, hand.z, k));
+          cup.rotation.y = heroYaw + mt * 0.6;
+          P.armsPitch = 0.15 - lift * 0.75;
+        }
+        if (!a.lit && t > 2.2) { a.lit = true; spark.burst(hand.x, hand.y + 0.4, hand.z, 1.2, 2.6); }
+      }
+      // Zzz: 모니터 위로 차례로 떠오릅니다(절전 중에는 계속)
+      const sleeping = tasks[0].done ? 1 : zOn;
+      zzz.forEach((m, i) => {
+        const ph = (mt * 0.45 + i / 3) % 1, src = tasks[0].src;
+        m.position.set(src.x + 0.35 + ph * 0.5, src.y + 0.5 + ph * 1.3, src.z);
+        m.rotation.y = yaw;
+        m.scale.setScalar(0.6 + ph * 0.9);
+        m.material.opacity = sleeping * Math.sin(ph * Math.PI);
+      });
+      // 실천을 마치면 그 자리의 결과 안내판이 솟아오릅니다
+      for (const task of tasks) {
+        if (!task.done || task.pop >= 1) continue;
+        task.pop = Math.min(1, task.pop + dt / 0.6);
+        task.board.visible = true;
+        task.board.scale.setScalar(Math.max(0.0001, kBack(task.pop)));
+      }
+      // 세 가지를 다 하면 망토를 받습니다
+      if (mission.party > 0 && mission.party < 3) {
+        const before = mission.party;
+        mission.party += dt;
+        if (before < 0.5 && mission.party >= 0.5) {
+          spark.burst(pos.x, pos.y + 1.0, pos.z, 1.8, 3.4);
+          capeOn = true; fitCape();
+        }
+        const c = Math.sin(kSeg(mission.party, 0.5, 1.7) * Math.PI);
+        P.cheer = Math.max(P.cheer, c); P.hop = Math.max(P.hop, c * 0.34);
+      }
+      spark.step(dt);
+    }
+    showMission();
+
+    return {
+      scene: s, spots, clickables, colliders,
+      enter() { missionEl.hidden = false; showMission(); },
+      leave() { missionEl.hidden = true; },
+      bounds: { cx: C.x, cz: C.z, r: C.r },
+      spawn: new THREE.Vector3(0, 0, 27), yaw: 0,
+      update,
+    };
+  });
+}
+
+/* ---------- 희망의 빛 언덕 (3월 포스터) ----------
+   앞의 세 공간과 다르게 잡은 점: 밤, 고저차가 있는 언덕, 굽이굽이 오르는 외길, 어둠을 밝혀 가는 미션.
+   입구에서 빛을 받아 언덕길의 꽃등 다섯 개를 밝히며 올라가면, 꼭대기의 큰 꽃(포스터의 꽃 그대로)이 환해지고 등불이 하늘로 오릅니다.
+   꼭대기 꽃의 제목과 잎에 적힌 수치는 포스터에서 오려 낸 그림입니다. */
+const LIGHT_PROPS = ["flowerlamp", "house", "moongate", "swing", "slide", "lanterntree", "lightstand", "trampoline", "starpole"];
+const LIGHT_HILL = { x: 0, z: -5, r0: 6.5, R: 29, H: 6.5 }; // 꼭대기 평지 반경 r0, 언덕 자락 반경 R, 높이 H
+function lightHeight(x, z) {
+  const d = Math.hypot(x - LIGHT_HILL.x, z - LIGHT_HILL.z);
+  return LIGHT_HILL.H * (1 - kEase(kSeg(d, LIGHT_HILL.r0, LIGHT_HILL.R)));
+}
+function lightPathX(z) { return 6.5 * Math.sin((z - 30) * 0.2) * kEase(kSeg(z, -3, 6)); } // 꼭대기에 가까워지면 가운데로 모입니다
+const LIGHT_LAMPS = [{ z: 22, side: -1 }, { z: 15.5, side: 1 }, { z: 9.5, side: -1 }, { z: 3.5, side: 1 }, { x: -4.7, z: -3.4 }];
+const LIGHT_TRAMPOLINE = { x: -13.5, z: 17.5, r: 1.5, top: 0.68 }; // top = 뛰는 판의 높이
+function buildLight() {
+  const ART = ["bg_light.jpg", "gr_grass.jpg", "gr_pave.jpg", "light_flower.webp"];
+  const arts = Promise.all([...ART.map(n => loadTex("assets/game/" + n)), loadTex("posters/03.jpg")]);
+  const models = loadSolids([...LIGHT_PROPS.map(n => "light_" + n), "tree_pine", "tree_cypress", "bench", "board", "flowers"]);
+  return Promise.all([arts, models]).then(([list, M3]) => {
+    const T = {};
+    ART.forEach((n, i) => { T[n.split(".")[0]] = list[i]; });
+    const posterTex = list[list.length - 1];
+    const s = new THREE.Scene();
+    const spots = [], clickables = [], colliders = [];
+    const C = { x: 0, z: 2, r: 32 };
+    const hAt = lightHeight, TOP = LIGHT_HILL.H;
+    // 캐릭터가 딛는 높이: 지형 + 트램펄린 판
+    const walkH = (x, z) => hAt(x, z) + (Math.hypot(x - LIGHT_TRAMPOLINE.x, z - LIGHT_TRAMPOLINE.z) < LIGHT_TRAMPOLINE.r - 0.15 ? LIGHT_TRAMPOLINE.top : 0);
+    kitBase(s, T.bg_light, T.gr_grass, { night: true, lit: true, height: hAt, segs: 170, tint: (x, z, n) => [0.42 + n * 0.06, 0.66 + n * 0.06, 1.0 + n * 0.05] });
+    // 밤: 전체 조명은 어둡고 푸르게 두고, 꽃등이 켜질 때마다 주변이 밝아지게 합니다
+    s.add(new THREE.HemisphereLight(0x7f95f0, 0x121831, 0.17));
+    const moonLight = new THREE.DirectionalLight(0xbccaff, 0.13);
+    moonLight.position.set(-30, 50, -24);
+    s.add(moonLight);
+
+    const dot = canvasTexture(64, 64, (g, w, h) => {
+      const grd = g.createRadialGradient(w / 2, h / 2, 0, w / 2, h / 2, w / 2);
+      grd.addColorStop(0, "rgba(255,255,255,1)"); grd.addColorStop(0.35, "rgba(255,255,255,0.55)"); grd.addColorStop(1, "rgba(255,255,255,0)");
+      g.fillStyle = grd; g.fillRect(0, 0, w, h);
+    });
+    const glowSprite = (size, color) => {
+      const m = new THREE.Mesh(new THREE.PlaneGeometry(size, size), new THREE.MeshBasicMaterial({ map: dot, color, transparent: true, opacity: 0, depthWrite: false, blending: THREE.AdditiveBlending, fog: false }));
+      s.add(m);
+      return m;
+    };
+    // 별과 달
+    const rand = rng(202603);
+    {
+      const N = 320, sp = new Float32Array(N * 3);
+      for (let i = 0; i < N; i++) {
+        const az = rand() * Math.PI * 2, el = 0.42 + rand() * 1.05;
+        sp.set([Math.cos(az) * Math.cos(el) * 170, Math.sin(el) * 170, Math.sin(az) * Math.cos(el) * 170], i * 3);
+      }
+      const geo = new THREE.BufferGeometry();
+      geo.setAttribute("position", new THREE.BufferAttribute(sp, 3));
+      s.add(new THREE.Points(geo, new THREE.PointsMaterial({ map: dot, color: 0xdfe6ff, size: 3.2, sizeAttenuation: false, transparent: true, opacity: 0.9, depthWrite: false, fog: false })));
+      const moonTex = canvasTexture(256, 256, (g, w, h) => {
+        let grd = g.createRadialGradient(w / 2, h / 2, w * 0.2, w / 2, h / 2, w / 2);
+        grd.addColorStop(0, "rgba(255,246,214,0.55)"); grd.addColorStop(1, "rgba(255,246,214,0)");
+        g.fillStyle = grd; g.fillRect(0, 0, w, h);
+        g.beginPath(); g.arc(w / 2, h / 2, w * 0.21, 0, Math.PI * 2); g.fillStyle = "#fff6d8"; g.fill();
+        g.globalAlpha = 0.18; g.fillStyle = "#d9c79a";
+        for (const [cx, cy, r] of [[0.44, 0.45, 0.045], [0.56, 0.54, 0.03], [0.5, 0.6, 0.02]]) { g.beginPath(); g.arc(w * cx, h * cy, w * r, 0, Math.PI * 2); g.fill(); }
+      });
+      const moon = new THREE.Mesh(new THREE.PlaneGeometry(52, 52), new THREE.MeshBasicMaterial({ map: moonTex, transparent: true, depthWrite: false, fog: false }));
+      moon.position.set(-78, 96, -118);
+      moon.lookAt(0, 0, 0);
+      s.add(moon);
+    }
+
+    // 언덕을 굽이굽이 오르는 돌길 (지형을 따라 깝니다)
+    const pave = kitPaving(s, T.gr_pave, true);
+    {
+      const edge = canvasTexture(64, 4, (g, w, h) => {
+        const grd = g.createLinearGradient(0, 0, w, 0);
+        grd.addColorStop(0, "#000"); grd.addColorStop(0.22, "#fff"); grd.addColorStop(0.78, "#fff"); grd.addColorStop(1, "#000");
+        g.fillStyle = grd; g.fillRect(0, 0, w, h);
+      });
+      edge.encoding = THREE.LinearEncoding;
+      edge.wrapT = THREE.RepeatWrapping;
+      const N = 120, z0 = 35, z1 = -4, W = 3.2, P = [], U = [], I = [];
+      for (let i = 0; i <= N; i++) {
+        const z = z0 + (z1 - z0) * i / N, x = lightPathX(z);
+        const dx = lightPathX(z + 0.1) - lightPathX(z - 0.1), len = Math.hypot(dx, 0.2), nx = 0.2 / len, nz = -dx / len;
+        const ax = x - nx * W / 2, az = z - nz * W / 2, bx = x + nx * W / 2, bz = z + nz * W / 2;
+        P.push(ax, hAt(ax, az) + 0.05, az, bx, hAt(bx, bz) + 0.05, bz);
+        U.push(0, z / 3.2, 1, z / 3.2);
+        if (i < N) { const a = i * 2; I.push(a, a + 2, a + 1, a + 1, a + 2, a + 3); }
+      }
+      const geo = new THREE.BufferGeometry();
+      geo.setAttribute("position", new THREE.Float32BufferAttribute(P, 3));
+      geo.setAttribute("uv", new THREE.Float32BufferAttribute(U, 2));
+      geo.setIndex(I);
+      geo.computeVertexNormals();
+      const road = new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ map: T.gr_pave, alphaMap: edge, transparent: true, depthWrite: false, roughness: 1, metalness: 0, side: THREE.DoubleSide }));
+      road.renderOrder = 1;
+      s.add(road);
+    }
+    pave.round(LIGHT_HILL.x, LIGHT_HILL.z, 13, TOP);   // 꼭대기 마당
+    pave.round(0, 31, 8, 0);                            // 입구
+
+    // 소품: 밤이라 제 색으로 은은하게 빛나게(glow) 합니다
+    const PAINT = {
+      light_lanterntree: { glow: 0.42, sway: true }, tree_pine: { glow: 0.1, sway: true }, tree_cypress: { glow: 0.1, sway: true },
+      flowers: { glow: 0.55, sway: true }, light_house: { glow: 0.55 }, light_starpole: { glow: 0.7 }, light_moongate: { glow: 0.3 },
+      light_swing: { glow: 0.26 }, light_slide: { glow: 0.28 }, light_trampoline: { glow: 0.28 }, light_lightstand: { glow: 0.8 }, bench: { glow: 0.18 },
+    };
+    const kit = kitProps(s, M3, PAINT, colliders, hAt);
+    const lamps = LIGHT_LAMPS.map((l, i) => {
+      const x = l.x != null ? l.x : lightPathX(l.z) + l.side * 2.9;
+      const toward = i === 4 ? { x: 0.72, z: -0.1 } : { x: -l.side, z: 0 }; // 길 쪽에서 다가와 서는 방향
+      return { x, z: l.z, y: hAt(x, l.z), h: 4.6, stand: { x: x + toward.x * 1.9, z: l.z + toward.z * 1.9 + (i === 4 ? 0.9 : 0.5) } };
+    });
+    // 꽃등을 밝힐 때 카메라가 언덕 아래쪽(+z)으로 물러나므로 그 통로는 비워 둡니다
+    const inCorridor = (x, z, pad) => lamps.some(l => Math.abs(x - l.stand.x) < 2.2 + pad && z > l.stand.z - 0.5 && z < l.stand.z + 7.5);
+    const keep = [{ x: LIGHT_HILL.x, z: LIGHT_HILL.z, r: 8 }, { x: 0, z: 33, r: 5 }, { x: 5.8, z: 22.8, r: 3.4 }, { x: 3.2, z: 26.5, r: 2.4 },
+      { x: -15, z: 24, r: 4 }, { x: -20, z: 18.5, r: 4 }, { x: LIGHT_TRAMPOLINE.x, z: LIGHT_TRAMPOLINE.z, r: 3.2 }, { x: 16, z: 24.5, r: 6 },
+      ...lamps.map(l => ({ x: l.x, z: l.z, r: 2.6 }))];
+    const free = (x, z, pad) => !(z > -6 && z < 36 && Math.abs(x - lightPathX(z)) < 2.5 + pad) && !keep.some(k => Math.hypot(x - k.x, z - k.z) < k.r + pad) && !inCorridor(x, z, pad);
+
+    kit.put("light_moongate", 0, 33.6, 5.2, { yaw: Math.PI, shadow: 0 });
+    kit.put("light_lightstand", 3.2, 26.5, 1.9, { yaw: -0.6, solid: 0.8 });
+    kit.put("light_house", 16, 24.5, 6.6, { yaw: -0.75, shadow: 1.0, solid: 3.4 });
+    kit.put("light_swing", -15, 24, 3.5, { yaw: 0.6, shadow: 1.0, solid: 1.7 });
+    kit.put("light_slide", -20, 18.5, 3.6, { yaw: 1.1, shadow: 1.0, solid: 1.8 });
+    kit.put("light_trampoline", LIGHT_TRAMPOLINE.x, LIGHT_TRAMPOLINE.z, 0.95, { yaw: 0, shadow: 1.6 });
+    const BENCH = [{ x: 10.8, z: 28, yaw: -2.5 }];
+    for (const b of BENCH) kit.put("bench", b.x, b.z, 1.25, { yaw: b.yaw, solid: 0.8 });
+    // 길가 별등 (꽃등 맞은편)
+    const poles = [];
+    for (const [z, side] of [[28, -1], [19, 1], [12.5, 1], [12.5, -1], [6.5, -1], [0.5, -1], [0.5, 1]]) {
+      const x = lightPathX(z) + side * 2.5 * (z === 12.5 ? 1 : 1);
+      if (lamps.some(l => Math.hypot(l.x - x, l.z - z) < 2.4) || inCorridor(x, z, 0)) continue;
+      kit.put("light_starpole", x, z, 3.1, { yaw: side > 0 ? -1.2 : 1.2, solid: 0.3, shadow: 0.3 });
+      poles.push({ x, z, y: hAt(x, z) });
+    }
+    // 나무: 등불 나무는 가까이, 어두운 침엽수는 멀리 둘러 밤 숲의 테두리를 만듭니다
+    const placed = [];
+    for (let n = 0, tries = 0; n < 22 && tries < 4000; tries++) {
+      const a = rand() * Math.PI * 2, r = 9 + rand() * (C.r - 4);
+      const x = C.x + Math.cos(a) * r, z = C.z + Math.sin(a) * r;
+      if (!free(x, z, 1.6) || placed.some(q => Math.hypot(q.x - x, q.z - z) < 6.5)) continue;
+      placed.push({ x, z });
+      kit.put("light_lanterntree", x, z, 5.6 + rand() * 1.8, { shadow: 0.6, solid: 0.5 });
+      n++;
+    }
+    for (let n = 0, tries = 0; n < 70 && tries < 5000; tries++) {
+      const a = rand() * Math.PI * 2, r = C.r + 2.5 + Math.pow(rand(), 1.3) * 34;
+      const x = C.x + Math.cos(a) * r, z = C.z + Math.sin(a) * r;
+      if (!free(x, z, 0.6) || placed.some(q => Math.hypot(q.x - x, q.z - z) < 3.2)) continue;
+      placed.push({ x, z });
+      kit.put(rand() < 0.6 ? "tree_pine" : "tree_cypress", x, z, 7.5 + rand() * 3.5, { shadow: 0.5, solid: r < C.r + 5 ? 0.5 : 0 });
+      n++;
+    }
+    for (let n = 0, tries = 0; n < 46 && tries < 3000; tries++) {
+      const a = rand() * Math.PI * 2, r = Math.sqrt(rand()) * (C.r + 6);
+      const x = C.x + Math.cos(a) * r, z = C.z + Math.sin(a) * r;
+      if (!free(x, z, 0.1)) continue;
+      kit.put("flowers", x, z, 0.8 + rand() * 0.35, { shadow: 0.7 }); // 밤에 은은히 빛나는 들꽃 (전용 꽃 덤불은 3D 변환이 계속 실패해 숲의 들꽃 모델을 씀)
+      n++;
+    }
+    kit.flush();
+    // 별등·집 창가의 불빛 (그림으로만, 실제 조명은 꽃등에 씁니다)
+    const lampGlows = poles.map(p => { const g = glowSprite(1.7, 0xffd98a); g.position.set(p.x, p.y + 2.3, p.z); g.material.opacity = 0.5; return g; });
+    { const g = glowSprite(7, 0xffc878); g.position.set(15.2, 2.6, 25.6); g.material.opacity = 0.4; lampGlows.push(g); }
+    { const g = glowSprite(2.0, 0xffe08a); g.position.set(3.2, 1.6, 26.5); g.material.opacity = 0.5; lampGlows.push(g); }
+
+    // 안내판과 나가는 문
+    const nightBoard = kitBoard(s, M3, posterTex, 5.8, 22.8, -0.5, 5, colliders, hAt(5.8, 22.8));
+    if (nightBoard.children[1]) nightBoard.children[1].material.color.setScalar(0.72); // 밤이라 포스터도 조금 어둡게
+    spots.push({ key: "board", tag: "03", text: "8만명의 아이들에게 희망의 빛을 선물했습니다", r: 3.2, x: 4.9, z: 24.5 });
+    const door = new THREE.Mesh(new THREE.BoxGeometry(5, 6, 1.2), new THREE.MeshBasicMaterial({ visible: false }));
+    door.position.set(0, 3, 33.6);
+    door.userData.go = "gallery";
+    s.add(door);
+    clickables.push(door);
+    spots.push({ key: "back", tag: "EXIT", text: "전시관으로 돌아가기", label: "이동", go: "gallery", r: 2.2, x: 0, z: 32.8 });
+    for (const b of BENCH) {
+      const fx = Math.sin(b.yaw), fz = Math.cos(b.yaw);
+      spots.push({
+        key: "lbench" + b.x, tag: "쉼터", text: "벤치에 앉기", label: "앉기", hot: "KeyC", r: 2.1, x: b.x + fx * 0.9, z: b.z + fz * 0.9,
+        on: () => !seated,
+        act: () => { seated = { x: b.x + fx * 0.12, y: hAt(b.x, b.z) + 0.52, z: b.z + fz * 0.12, yaw: b.yaw + Math.PI, outX: b.x + fx * 1.25, outZ: b.z + fz * 1.25 }; },
+      });
+    }
+
+    // 꼭대기의 큰 꽃: 포스터의 꽃을 그대로 세웁니다. 미션 전에는 어둑하고, 다 밝히면 환해집니다.
+    const bigW = 9.2, bigH = bigW * T.light_flower.image.height / T.light_flower.image.width;
+    const bigMat = new THREE.MeshBasicMaterial({ map: T.light_flower, alphaTest: 0.4, color: 0x7d84b4, fog: false });
+    const big = new THREE.Mesh(new THREE.PlaneGeometry(bigW, bigH), bigMat);
+    big.position.set(0, TOP + bigH / 2 - 0.15, LIGHT_HILL.z - 4.2);
+    const bigBack = new THREE.Mesh(new THREE.PlaneGeometry(bigW, bigH), new THREE.MeshBasicMaterial({ map: T.light_flower, alphaTest: 0.4, color: 0x1c2244, side: THREE.BackSide }));
+    bigBack.position.copy(big.position);
+    s.add(big, bigBack);
+    colliders.push({ x: 0, z: LIGHT_HILL.z - 4.2, r: 1.2 });
+    const bigGlow = glowSprite(26, 0xff9ec6);
+    bigGlow.position.set(0, TOP + bigH * 0.72, LIGHT_HILL.z - 4.6);
+    const bigLight = new THREE.PointLight(0xffc4dc, 0, 46, 2);
+    bigLight.position.set(0, TOP + bigH * 0.7, LIGHT_HILL.z - 2.5);
+    s.add(bigLight);
+    spots.push({ key: "big", tag: "03", text: "현대백화점그룹은 8만명의 아이들에게 희망의 빛을 선물했습니다", r: 5, x: 0, z: LIGHT_HILL.z - 0.5 });
+
+    // 캐릭터를 비추는 빛: 늘 카메라 쪽에서 비춰 밤에도 캐릭터가 또렷하게 보이게 합니다
+    const heroLight = new THREE.PointLight(0xfff0d6, 1.2, 7.5, 2);
+    s.add(heroLight);
+    const orb = new THREE.Mesh(new THREE.SphereGeometry(0.17, 16, 12), new THREE.MeshBasicMaterial({ color: 0xfff3c4, fog: false }));
+    orb.visible = false;
+    s.add(orb);
+    const orbGlow = glowSprite(1.7, 0xffdf8a);
+
+    // 바닥 표시 고리: 미션에서 서야 할 자리
+    function ring(x, z, color) {
+      const geo = new THREE.RingGeometry(0.62, 0.8, 48);
+      geo.rotateX(-Math.PI / 2);
+      const m = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.9, depthWrite: false, fog: false }));
+      m.position.set(x, hAt(x, z) + 0.1, z);
+      m.renderOrder = 5;
+      s.add(m);
+      return m;
+    }
+    // 꽃등 다섯 개: 하나씩 따로 세워 밝기를 바꿉니다
+    const spark = kitSparks(s, dot, 60, 0xffe6a8, 0.24, 2.2);
+    const lampGeo = M3.light_flowerlamp;
+    lamps.forEach((l, i) => {
+      l.k = 0; l.lit = false; l.head = { x: l.x, y: l.y + l.h * 0.9, z: l.z };
+      if (lampGeo) {
+        l.mat = new THREE.MeshStandardMaterial({ map: lampGeo.tex, emissiveMap: lampGeo.tex, emissive: new THREE.Color(0x000000), roughness: 1, metalness: 0 });
+        l.mesh = new THREE.Mesh(lampGeo.geo, l.mat);
+        l.mesh.position.set(l.x, l.y, l.z);
+        l.mesh.rotation.y = rand() * 6.28;
+        l.mesh.scale.setScalar(l.h);
+        s.add(l.mesh);
+      }
+      colliders.push({ x: l.x, z: l.z, r: 0.5 });
+      l.ring = ring(l.stand.x, l.stand.z, 0xffd9ea);
+      l.glow = glowSprite(5.2, 0xffb3d1);
+      l.glow.position.set(l.head.x, l.head.y, l.head.z);
+      l.core = glowSprite(1.9, 0xfff2c8); // 꽃 한가운데의 밝은 심지
+      l.core.position.set(l.head.x, l.head.y + 0.15, l.head.z);
+      l.light = new THREE.PointLight(0xffd2e2, 0, 17, 2);
+      l.light.position.set(l.head.x, l.head.y - 0.6, l.head.z);
+      s.add(l.light);
+      spots.push({
+        key: "lamp" + i, tag: "미션", text: "꽃등에 희망의 빛 밝히기", label: "밝히기", hot: "KeyF", r: 2.9, x: l.stand.x, z: l.stand.z,
+        on: () => mission.have && !l.lit && !acting,
+        act: () => {
+          heroYaw = Math.atan2(-(l.x - l.stand.x), -(l.z - l.stand.z));
+          acting = { kind: "light", t: 0, dur: DUR, lamp: l, fromX: pos.x, fromZ: pos.z, camYaw: yaw, camPitch: pitch, camDist: CAM.dist, fired: false, done: () => {
+            l.lit = true; mission.done++;
+            CAM.dist = CHAR_DEFS[charId].cam.dist; CAM.height = CHAR_DEFS[charId].cam.height;
+            if (mission.done === mission.total) mission.party = 0.0001;
+            showMission();
+          } };
+        },
+      });
+      spots.push({ key: "lampwait" + i, tag: "미션", text: "입구에서 희망의 빛을 먼저 받아 오세요", r: 2.6, x: l.stand.x, z: l.stand.z, on: () => !mission.have && !l.lit });
+    });
+
+    // 반딧불과 하늘로 오르는 등불
+    const FF = 130, ffP = new Float32Array(FF * 3), ffBase = [];
+    for (let i = 0; i < FF; i++) {
+      const a = rand() * Math.PI * 2, r = Math.sqrt(rand()) * (C.r + 6), x = C.x + Math.cos(a) * r, z = C.z + Math.sin(a) * r;
+      ffBase.push([x, hAt(x, z) + 0.5 + rand() * 2.2, z, rand() * 6.28]);
+    }
+    const ffGeo = new THREE.BufferGeometry();
+    ffGeo.setAttribute("position", new THREE.BufferAttribute(ffP, 3));
+    const flies = new THREE.Points(ffGeo, new THREE.PointsMaterial({ map: dot, color: 0xe2ff9c, size: 5, sizeAttenuation: false, transparent: true, opacity: 0.9, depthWrite: false, blending: THREE.AdditiveBlending, fog: false }));
+    flies.frustumCulled = false;
+    s.add(flies);
+    const SL = 90, slP = new Float32Array(SL * 3), slSeed = [];
+    for (let i = 0; i < SL; i++) slSeed.push([(rand() - 0.5) * 56, rand(), -5 + (rand() - 0.5) * 56, 0.5 + rand() * 0.6]);
+    const slGeo = new THREE.BufferGeometry();
+    slGeo.setAttribute("position", new THREE.BufferAttribute(slP, 3));
+    const lanternTex = canvasTexture(64, 64, (g, w, h) => {
+      let grd = g.createRadialGradient(w / 2, h * 0.55, 2, w / 2, h * 0.55, w / 2);
+      grd.addColorStop(0, "rgba(255,196,120,0.55)"); grd.addColorStop(1, "rgba(255,196,120,0)");
+      g.fillStyle = grd; g.fillRect(0, 0, w, h);
+      g.beginPath(); g.moveTo(23, 15); g.quadraticCurveTo(32, 9, 41, 15); g.lineTo(45, 44); g.quadraticCurveTo(32, 50, 19, 44); g.closePath();
+      grd = g.createLinearGradient(0, 12, 0, 48);
+      grd.addColorStop(0, "#ffd9a0"); grd.addColorStop(0.6, "#ffb45e"); grd.addColorStop(1, "#fff1b8");
+      g.fillStyle = grd; g.fill();
+    });
+    const skyLanterns = new THREE.Points(slGeo, new THREE.PointsMaterial({ map: lanternTex, size: 3.4, transparent: true, opacity: 0, depthWrite: false, fog: false }));
+    skyLanterns.frustumCulled = false;
+    s.add(skyLanterns);
+
+    // ---------- 미션: 희망의 빛 밝히기 ----------
+    const missionEl = document.getElementById("mission");
+    const mission = { have: false, done: 0, total: lamps.length, party: 0 };
+    const DUR = 3.0;
+    function showMission() {
+      const all = mission.done === mission.total;
+      missionEl.classList.toggle("done", all);
+      missionEl.innerHTML = all
+        ? `<b>희망의 빛 ${mission.total}/${mission.total}</b>8만명의 아이들에게 희망의 빛을 선물했습니다`
+        : `<b>희망의 빛 ${mission.done}/${mission.total}</b>${mission.have ? "언덕길의 꽃등을 밝혀 주세요" : "입구에서 희망의 빛을 받으세요"}`;
+    }
+    spots.push({
+      key: "stand", tag: "미션", text: "희망의 빛 받기", label: "받기", hot: "KeyF", r: 2.6, x: 2.4, z: 27.6,
+      on: () => !mission.have,
+      act: () => { mission.have = true; spark.burst(3.2, 1.7, 26.5, 1.0, 2.2); showMission(); },
+    });
+    const standRing = ring(2.4, 27.6, 0xfff3a6);
+
+    let mt = 0;
+    function update(dt) {
+      mt += dt;
+      const P = heroPose;
+      for (const k in P) P[k] = 0;
+      const hold = CHAR_DEFS[charId].hold;
+      const fx = -Math.sin(heroYaw), fz = -Math.cos(heroYaw);
+      const hand = { x: pos.x + fx * hold.f, y: pos.y + hold.y + 0.15, z: pos.z + fz * hold.f };
+      let ox = hand.x, oy = hand.y + Math.sin(mt * 3) * 0.03, oz = hand.z, orbK = mission.have ? 1 : 0;
+
+      if (acting && acting.kind === "light") { // 빛을 들어 올려 꽃등으로 보냅니다
+        const a = acting, t = a.t, l = a.lamp, k0 = kEase(kSeg(t, 0, 0.35));
+        pos.x = kMix(a.fromX, l.stand.x, k0); pos.z = kMix(a.fromZ, l.stand.z, k0);
+        // 연출 카메라: 언덕 아래쪽에서 위를 보며 물러나, 캐릭터와 꽃등 머리(그리고 꼭대기의 큰 꽃)가 함께 보이게 합니다
+        const ck = kEase(kSeg(t, 0, 0.6)) * (1 - kEase(kSeg(t, DUR - 0.5, DUR)));
+        yaw = a.camYaw + Math.atan2(Math.sin(-a.camYaw), Math.cos(-a.camYaw)) * ck;
+        pitch = kMix(a.camPitch, 0.02, ck);
+        CAM.dist = kMix(a.camDist, a.camDist * 1.35, ck);
+        CAM.height = CHAR_DEFS[charId].cam.height + 1.6 * ck;
+        const raise = kEase(kSeg(t, 0.4, 0.95)) * (1 - kEase(kSeg(t, 1.7, 2.1)));
+        P.armsFwd = 1; P.armsPitch = -0.15 - raise * 0.95;
+        const fly = kEase(kSeg(t, 0.95, 1.55));
+        ox = kMix(hand.x, l.head.x, fly); oz = kMix(hand.z, l.head.z, fly);
+        oy = kMix(hand.y + raise * 0.5, l.head.y, fly) + Math.sin(fly * Math.PI) * 0.7;
+        orbK = t < 1.55 ? 1 : kSeg(t, 1.9, 2.2);           // 꽃에 닿으면 사라졌다가 손에 다시 맺힙니다
+        if (t >= 1.55) { ox = hand.x; oy = hand.y; oz = hand.z; }
+        if (!a.fired && t >= 1.55) { a.fired = true; l.firing = true; spark.burst(l.head.x, l.head.y, l.head.z, 1.6, 2.4); }
+        const cheer = Math.sin(kSeg(t, DUR - 0.8, DUR) * Math.PI);
+        P.cheer = cheer; P.hop = cheer * 0.28;
+        if (cheer > 0) P.armsFwd = 1 - kSeg(t, DUR - 0.8, DUR - 0.6);
+      } else if (mission.have) { P.armsFwd = 1; P.armsPitch = -0.15; }
+
+      orb.visible = orbK > 0.02;
+      orb.position.set(ox, oy, oz);
+      orb.scale.setScalar(Math.max(0.01, orbK));
+      orbGlow.position.set(ox, oy, oz);
+      orbGlow.rotation.y = yaw;
+      orbGlow.material.opacity = 0.85 * orbK;
+      heroLight.intensity = 1.2 + 0.45 * orbK;
+      heroLight.position.set(pos.x + Math.sin(yaw) * 1.7, pos.y + 2.0, pos.z + Math.cos(yaw) * 1.7);
+
+      for (const l of lamps) { // 꽃등이 켜지는 과정
+        if ((l.firing || l.lit) && l.k < 1) l.k = Math.min(1, l.k + dt / 0.8);
+        const k = kEase(l.k), flick = 1 + Math.sin(mt * 3.1 + l.x) * 0.05;
+        if (l.mat) l.mat.emissive.setScalar(0.16 + 1.05 * k);
+        l.core.material.opacity = 0.9 * k * flick;
+        l.core.rotation.y = yaw;
+        l.ring.visible = mission.have && !l.lit && !l.firing;
+        l.ring.scale.setScalar(1 + Math.sin(mt * 4) * 0.1);
+        if (l.mesh) l.mesh.scale.setScalar(l.h * (1 + Math.sin(Math.min(1, l.k * 1.4) * Math.PI) * 0.12));
+        l.glow.material.opacity = 0.95 * k * flick;
+        l.glow.rotation.y = yaw;
+        l.light.intensity = 1.5 * k * flick;
+      }
+      for (const g of lampGlows) g.rotation.y = yaw;
+
+      standRing.visible = !mission.have;
+      standRing.scale.setScalar(1 + Math.sin(mt * 4) * 0.1);
+      // 다섯 개를 다 밝히면 꼭대기의 큰 꽃이 환해지고 등불이 하늘로 오릅니다
+      if (mission.party > 0) {
+        mission.party += dt;
+        const k = kEase(kSeg(mission.party, 0.3, 2.6));
+        bigMat.color.setRGB(kMix(0.49, 1, k), kMix(0.52, 1, k), kMix(0.71, 1, k));
+        bigGlow.material.opacity = 0.5 * k * (1 + Math.sin(mt * 1.7) * 0.08);
+        bigLight.intensity = 1.7 * k;
+        skyLanterns.material.opacity = 0.95 * kSeg(mission.party, 1.2, 3.2);
+        if (mission.party < 3.4) {
+          const c = Math.sin(kSeg(mission.party, 0.4, 1.8) * Math.PI);
+          P.cheer = Math.max(P.cheer, c); P.hop = Math.max(P.hop, c * 0.34);
+        }
+        for (let i = 0; i < SL; i++) {
+          const q = slSeed[i], ph = (q[1] + mission.party * 0.035 * q[3]) % 1;
+          slP.set([q[0] + Math.sin(mt * 0.4 + i) * 1.2, 2 + ph * 46, q[2] + Math.cos(mt * 0.33 + i) * 1.2], i * 3);
+        }
+        slGeo.attributes.position.needsUpdate = true;
+      }
+      bigGlow.rotation.y = yaw;
+
+      for (let i = 0; i < FF; i++) {
+        const b = ffBase[i];
+        ffP.set([b[0] + Math.sin(mt * 0.5 + b[3]) * 0.8, b[1] + Math.sin(mt * 0.9 + b[3] * 2) * 0.35, b[2] + Math.cos(mt * 0.43 + b[3]) * 0.8], i * 3);
+      }
+      ffGeo.attributes.position.needsUpdate = true;
+      flies.material.opacity = 0.65 + Math.sin(mt * 2.3) * 0.25;
+
+      // 트램펄린: 올라서면 높이 튑니다
+      if (onGround && !acting && !seated && Math.hypot(pos.x - LIGHT_TRAMPOLINE.x, pos.z - LIGHT_TRAMPOLINE.z) < LIGHT_TRAMPOLINE.r - 0.15) {
+        vy = 11.5; onGround = false; pos.y += 0.05;
+        spark.burst(pos.x, pos.y + 0.4, pos.z, 0.9, 1.6);
+      }
+      spark.step(dt);
+    }
+    showMission();
+
+    return {
+      scene: s, spots, clickables, colliders, height: walkH,
+      enter() { missionEl.hidden = false; showMission(); },
+      leave() { missionEl.hidden = true; },
+      bounds: { cx: C.x, cz: C.z, r: C.r },
+      spawn: new THREE.Vector3(0, 0, 30), yaw: 0,
+      update,
+    };
+  });
+}
+
+/* ---------- 노을 항구 시장 (6월 포스터: 협력사 상생) ----------
+   앞 공간들과 다르게 잡은 점: 노을, 바다와 부두(물 위를 걷는 길), 나무 대신 건물이 둘러싼 시장 거리, 모아서 끼우는 미션.
+   시장 가게 네 곳에서 퍼즐 조각을 모아 부두 끝의 전구에 끼웁니다. 조각을 끼울 때마다 그 칸의 지원 내용이 켜지고,
+   네 칸이 다 차면 전구가 밝아지며 항구에 불이 들어옵니다. 전구 그림과 글자는 포스터에서 오려 낸 그대로입니다. */
+const HARBOR_PROPS = ["stall_fund", "stall_ship", "stall_learn", "stall_care", "boat", "sailboat", "crates", "lamp", "house_a", "house_b", "crane", "gate"];
+// 조각: id = 전구 그림의 칸 번호, u·v = 그 칸의 가운데(그림 왼쪽 위 기준 비율), 글은 포스터 문구 그대로
+const HARBOR_PIECES = [
+  { id: 1, color: 0x8fd0a2, stall: "harbor_stall_fund", x: -22, u: 0.253, v: 0.283, tag: "경영자금 지원", text: "든든한 버팀목이 되는 경영자금 지원 · 동반성장기금, 상생 펀드" },
+  { id: 2, color: 0x7cc3f0, stall: "harbor_stall_ship", x: -8.5, u: 0.753, v: 0.283, tag: "판로 개척 및 마케팅 지원", text: "새로운 활로를 여는 판로 개척 및 마케팅 지원 · 해외 판로 개척 조사단 파견, 로컬 브랜드 육성" },
+  { id: 3, color: 0xf3a9c3, stall: "harbor_stall_learn", x: 8.5, u: 0.253, v: 0.570, tag: "역량 강화 지원", text: "함께 내일을 준비하는 역량 강화 지원 · 컨설팅(ESG, 품질, 위생)" },
+  { id: 4, color: 0xf5d858, stall: "harbor_stall_care", x: 22, u: 0.753, v: 0.570, tag: "근로 복지 지원", text: "행복을 채우고 안심을 더하는 근로 복지 지원 · 협력사 임직원 장학금, 산업안전예방물품 지원" },
+];
+const HARBOR = {
+  water: -0.85, stallZ: 9.8,
+  pier: { x0: -2.9, x1: 2.9, z0: -17.5, z1: 5.2 },
+  side: [{ x0: -17.4, x1: -13.6, z0: -7.5, z1: 5.2 }, { x0: 13.6, x1: 17.4, z0: -7.5, z1: 5.2 }],
+  deck: { x: 0, z: -22, r: 7 },
+  sign: { z: -26.4, w: 7.6 },
+};
+function buildHarbor() {
+  const ART = ["bg_harbor.jpg", "gr_plank.jpg", "gr_cobble.jpg", "harbor_bulb.webp", "harbor_bulb_id.png"];
+  const arts = Promise.all([...ART.map(n => loadTex("assets/game/" + n)), loadTex("posters/05.jpg")]);
+  const models = loadSolids([...HARBOR_PROPS.map(n => "harbor_" + n), "bench", "board"]);
+  return Promise.all([arts, models]).then(([list, M3]) => {
+    const T = {};
+    ART.forEach((n, i) => { T[n.split(".")[0]] = list[i]; });
+    const posterTex = list[list.length - 1];
+    const s = new THREE.Scene();
+    const spots = [], clickables = [], colliders = [];
+    const WL = HARBOR.water;
+
+    // 하늘: 수평선이 물 높이에 오도록 배경 그림을 내려 두릅니다. 밝은 쪽이 바다(-z)를 향하게 돌립니다.
+    const fog = kitBase(s, T.bg_harbor, null, { night: true, noGround: true, horizon: 0.18, drop: WL, rotate: Math.PI / 4 });
+    s.fog.near = 55; s.fog.far = 175;
+    s.add(new THREE.HemisphereLight(0xffdcc0, 0x70688c, 0.92));
+    const sunLight = new THREE.DirectionalLight(0xffa25e, 0.55);
+    sunLight.position.set(0, 16, -40);
+    s.add(sunLight);
+    const fill = new THREE.DirectionalLight(0xffe6d6, 0.34);
+    fill.position.set(12, 30, 30);
+    s.add(fill);
+
+    const dot = canvasTexture(64, 64, (g, w, h) => {
+      const grd = g.createRadialGradient(w / 2, h / 2, 0, w / 2, h / 2, w / 2);
+      grd.addColorStop(0, "rgba(255,255,255,1)"); grd.addColorStop(0.35, "rgba(255,255,255,0.55)"); grd.addColorStop(1, "rgba(255,255,255,0)");
+      g.fillStyle = grd; g.fillRect(0, 0, w, h);
+    });
+    const glowSprite = (size, color, x, y, z, opacity) => {
+      const m = new THREE.Mesh(new THREE.PlaneGeometry(size, size), new THREE.MeshBasicMaterial({ map: dot, color, transparent: true, opacity: opacity || 0, depthWrite: false, blending: THREE.AdditiveBlending, fog: false }));
+      m.position.set(x, y, z);
+      s.add(m);
+      return m;
+    };
+    const faceCam = [];
+    // 해: 수평선 바로 위
+    faceCam.push(glowSprite(150, 0xffb06a, 0, 16, -178, 0.5), glowSprite(46, 0xfff0c2, 0, 9, -177, 0.95));
+
+    // 바다: 잔물결과 해가 비친 길
+    const waterU = { uTime: { value: 0 }, fogColor: { value: fog.color }, fogNear: { value: 55 }, fogFar: { value: 175 } };
+    const water = new THREE.Mesh(new THREE.PlaneGeometry(700, 700), new THREE.ShaderMaterial({
+      uniforms: waterU,
+      vertexShader: `
+        varying vec3 vW; varying float vDepth;
+        void main() {
+          vec4 w = modelMatrix * vec4(position, 1.0);
+          vW = w.xyz;
+          vec4 mv = viewMatrix * w;
+          vDepth = -mv.z;
+          gl_Position = projectionMatrix * mv;
+        }`,
+      fragmentShader: `
+        uniform float uTime; uniform vec3 fogColor; uniform float fogNear; uniform float fogFar;
+        varying vec3 vW; varying float vDepth;
+        void main() {
+          vec2 p = vW.xz;
+          float w1 = sin(p.x * 0.31 + uTime * 0.8) * sin(p.y * 0.24 - uTime * 0.6);
+          float w2 = sin(p.x * 0.83 - p.y * 0.57 + uTime * 1.2);
+          float swell = w1 * 0.6 + w2 * 0.4;
+          float glint = smoothstep(0.82, 1.0, sin(p.x * 1.9 + swell * 2.2 + uTime * 1.0) * sin(p.y * 2.6 - swell * 1.7 - uTime * 0.7));
+          vec3 deep = vec3(0.10, 0.36, 0.40), lite = vec3(0.20, 0.52, 0.52);
+          vec3 col = mix(deep, lite, 0.5 + 0.5 * swell);
+          float path = exp(-abs(p.x) * 0.05) * smoothstep(10.0, -70.0, p.y);     // 해가 비친 길(-z 쪽)
+          col += vec3(1.0, 0.62, 0.30) * path * (0.30 + 0.9 * glint);
+          col += vec3(1.0, 0.86, 0.68) * glint * 0.16;
+          col = mix(col, fogColor, smoothstep(fogNear, fogFar, vDepth));
+          gl_FragColor = vec4(col, 1.0);
+        }`,
+    }));
+    water.rotation.x = -Math.PI / 2;
+    water.position.y = WL;
+    s.add(water);
+
+    // 땅(부둣가)과 나무 부두
+    const cobble = T.gr_cobble, plank = T.gr_plank;
+    cobble.wrapS = cobble.wrapT = plank.wrapS = plank.wrapT = THREE.RepeatWrapping;
+    const stone = new THREE.MeshStandardMaterial({ color: 0x7d736c, roughness: 1, metalness: 0 });
+    const darkWood = new THREE.MeshStandardMaterial({ color: 0x553a2a, roughness: 1, metalness: 0 });
+    const QUAY = { x0: -42, x1: 42, z0: 5, z1: 46 };
+    {
+      const w = QUAY.x1 - QUAY.x0, d = QUAY.z1 - QUAY.z0;
+      const slab = new THREE.Mesh(new THREE.BoxGeometry(w, 3, d), stone);
+      slab.position.set(0, -1.5 - 0.01, (QUAY.z0 + QUAY.z1) / 2);
+      const topTex = cobble.clone(); topTex.needsUpdate = true; topTex.repeat.set(w / 4.2, d / 4.2);
+      const top = new THREE.Mesh(new THREE.PlaneGeometry(w, d), new THREE.MeshStandardMaterial({ map: topTex, roughness: 1, metalness: 0 }));
+      top.rotation.x = -Math.PI / 2;
+      top.position.set(0, 0, (QUAY.z0 + QUAY.z1) / 2);
+      const curb = new THREE.Mesh(new THREE.BoxGeometry(w, 0.22, 0.5), new THREE.MeshStandardMaterial({ color: 0xc9bfb2, roughness: 1, metalness: 0 })); // 물가의 경계석
+      curb.position.set(0, 0.11, QUAY.z0 + 0.25);
+      s.add(slab, top);
+      // 부두로 나가는 자리는 경계석을 비웁니다
+      const gaps = [[HARBOR.pier.x0, HARBOR.pier.x1], ...HARBOR.side.map(p => [p.x0, p.x1])].sort((a, b) => a[0] - b[0]);
+      let from = QUAY.x0;
+      for (const [a, b] of [...gaps, [QUAY.x1, QUAY.x1]]) {
+        if (a - from > 0.2) {
+          const c = curb.clone();
+          c.geometry = new THREE.BoxGeometry(a - from, 0.22, 0.5);
+          c.position.x = (a + from) / 2;
+          s.add(c);
+        }
+        from = b;
+      }
+    }
+    const postGeo = new THREE.CylinderGeometry(0.17, 0.19, 2.6, 10), poleGeo = new THREE.CylinderGeometry(0.06, 0.07, 2.3, 8);
+    const deckPosts = [];
+    function deck(d, lights) { // 널빤지 바닥 + 옆널 + 말뚝
+      const w = d.x1 - d.x0, len = d.z1 - d.z0, cx = (d.x0 + d.x1) / 2, cz = (d.z0 + d.z1) / 2;
+      const tex = plank.clone(); tex.needsUpdate = true; tex.repeat.set(w / 3.2, len / 3.2);
+      const top = new THREE.Mesh(new THREE.PlaneGeometry(w, len), new THREE.MeshStandardMaterial({ map: tex, roughness: 1, metalness: 0 }));
+      top.rotation.x = -Math.PI / 2;
+      top.position.set(cx, 0.004, cz);
+      const body = new THREE.Mesh(new THREE.BoxGeometry(w + 0.16, 0.34, len), darkWood);
+      body.position.set(cx, -0.18, cz);
+      s.add(top, body);
+      for (let z = d.z1 - 1.2; z > d.z0 + 0.4; z -= 3.7) for (const x of [d.x0 + 0.02, d.x1 - 0.02]) {
+        const post = new THREE.Mesh(postGeo, darkWood);
+        post.position.set(x, -0.75, z);
+        s.add(post);
+        if (lights) {
+          const pole = new THREE.Mesh(poleGeo, darkWood);
+          pole.position.set(x, 1.65, z);
+          s.add(pole);
+          deckPosts.push({ x, z });
+        }
+      }
+    }
+    deck(HARBOR.pier, true);
+    HARBOR.side.forEach(p => deck(p, false));
+    {
+      const D = HARBOR.deck;
+      const base = new THREE.Mesh(new THREE.CylinderGeometry(D.r, D.r * 0.96, 3, 44), stone);
+      base.position.set(D.x, -1.5 - 0.005, D.z);
+      const tex = cobble.clone(); tex.needsUpdate = true; tex.repeat.set(D.r * 2 / 4.2, D.r * 2 / 4.2);
+      const top = new THREE.Mesh(new THREE.CircleGeometry(D.r, 44), new THREE.MeshStandardMaterial({ map: tex, roughness: 1, metalness: 0 }));
+      top.rotation.x = -Math.PI / 2;
+      top.position.set(D.x, 0.002, D.z);
+      s.add(base, top);
+    }
+
+    // 소품 배치
+    const kit = kitProps(s, M3, {}, colliders);
+    const lampAt = [];
+    kit.put("harbor_gate", 0, 33.4, 6.2, { yaw: Math.PI, shadow: 0 });
+    HARBOR_PIECES.forEach(p => kit.put(p.stall, p.x, HARBOR.stallZ, 3.9, { yaw: 0, shadow: 1.0, solid: 2.0 }));
+    // 집: 뒤쪽과 양옆을 빈틈없이 둘러 시장 거리를 만듭니다 (집 폭은 높이의 약 0.45배)
+    for (let i = 0, x = -37.7; x <= 37.8; x += 5.8, i++) kit.put(i % 2 ? "harbor_house_b" : "harbor_house_a", x, 40, 12.2 + (i * 37 % 5) * 0.45, { yaw: Math.PI, shadow: 0 });
+    for (let i = 0; i < 5; i++) {
+      kit.put(i % 2 ? "harbor_house_a" : "harbor_house_b", -35.5, 10.5 + i * 5.8, 12.2 + (i * 53 % 5) * 0.4, { yaw: Math.PI / 2, shadow: 0 });
+      kit.put(i % 2 ? "harbor_house_b" : "harbor_house_a", 35.5, 10.5 + i * 5.8, 12.2 + (i * 29 % 5) * 0.4, { yaw: -Math.PI / 2, shadow: 0 });
+    }
+    kit.put("harbor_crane", -27.6, 9.2, 8.5, { yaw: 0.5, shadow: 0.5, solid: 2.2 });
+    for (const [x, z, h, yaw] of [[5.6, 7.3, 1.9, 0.4], [-11.4, 7.3, 1.7, -0.5], [11.4, 7.4, 1.7, 0.9], [-29.8, 20.5, 1.9, 1.3], [29.8, 21.5, 1.8, -0.8], [26.4, 7.6, 2.0, 0.2], [-4.6, -19.6, 1.6, 0.8]])
+      kit.put("harbor_crates", x, z, h, { yaw, shadow: 1.0, solid: h * 0.55 });
+    for (const [x, z] of [[-25.3, 6.4], [-11.4, 13.6], [11.4, 13.6], [25.3, 6.4], [-15.5, 22], [15.5, 22], [-8, 29.6], [8, 29.6], [-5.6, -18.4], [5.6, -18.4]]) {
+      kit.put("harbor_lamp", x, z, 4.2, { yaw: x < 0 ? Math.PI / 2 : -Math.PI / 2, shadow: 0.3, solid: 0.3 });
+      lampAt.push({ x, z });
+    }
+    const BENCH = [{ x: -6.8, z: 7.1, yaw: Math.PI }, { x: 6.8, z: 7.1, yaw: Math.PI }];
+    for (const b of BENCH) kit.put("bench", b.x, b.z, 1.25, { yaw: b.yaw, solid: 0.8 });
+    kit.flush();
+
+    // 배: 물결에 따라 흔들립니다
+    const boats = [];
+    function boat(name, x, z, h, yaw, sink) {
+      if (!M3[name]) return;
+      const m = new THREE.Mesh(M3[name].geo, new THREE.MeshStandardMaterial({ map: M3[name].tex, roughness: 1, metalness: 0 }));
+      m.scale.setScalar(h);
+      m.rotation.order = "YXZ";
+      m.position.set(x, WL - sink, z);
+      s.add(m);
+      boats.push({ m, x, z, y: WL - sink, yaw, ph: x * 0.7 + z });
+    }
+    boat("harbor_boat", -21.2, -1.6, 3.4, 0, 0.45);
+    boat("harbor_boat", 21.2, -3.2, 3.4, Math.PI, 0.45);
+    boat("harbor_sailboat", -33, -44, 6.5, 0.9, 0.3);
+    boat("harbor_sailboat", 27, -66, 6.5, -1.9, 0.3);
+    boat("harbor_sailboat", 62, -30, 6.5, 2.6, 0.3);
+
+    // 안내판과 나가는 문
+    kitBoard(s, M3, posterTex, -6.2, 21.5, 0.5, 5, colliders);
+    spots.push({ key: "board", tag: "05", text: "3만 3,000개 협력사와 함께 미래를 만들어 갑니다", r: 3.2, x: -5.3, z: 23.3 });
+    const door = new THREE.Mesh(new THREE.BoxGeometry(5, 6, 1.2), new THREE.MeshBasicMaterial({ visible: false }));
+    door.position.set(0, 3, 33.4);
+    door.userData.go = "gallery";
+    s.add(door);
+    clickables.push(door);
+    spots.push({ key: "back", tag: "EXIT", text: "전시관으로 돌아가기", label: "이동", go: "gallery", r: 2.3, x: 0, z: 30.7 });
+    for (const b of BENCH) {
+      const fx = Math.sin(b.yaw), fz = Math.cos(b.yaw);
+      spots.push({
+        key: "pbench" + b.x, tag: "쉼터", text: "벤치에 앉아 노을 보기", label: "앉기", hot: "KeyC", r: 2.1, x: b.x - fx * 0.9, z: b.z - fz * 0.9,
+        on: () => !seated,
+        act: () => { seated = { x: b.x + fx * 0.12, y: 0.52, z: b.z + fz * 0.12, yaw: b.yaw + Math.PI, outX: b.x - fx * 1.25, outZ: b.z - fz * 1.25 }; },
+      });
+    }
+
+    // 부두 끝의 퍼즐 전구: 포스터 그림 그대로. 조각을 끼운 칸만 켜집니다.
+    const SG = HARBOR.sign, signW = SG.w, signH = signW * T.harbor_bulb.image.height / T.harbor_bulb.image.width;
+    T.harbor_bulb_id.minFilter = T.harbor_bulb_id.magFilter = THREE.NearestFilter;
+    T.harbor_bulb_id.generateMipmaps = false;
+    T.harbor_bulb_id.needsUpdate = true;
+    const signU = { map: { value: T.harbor_bulb }, idMap: { value: T.harbor_bulb_id }, uLit: { value: new THREE.Vector4(0, 0, 0, 0) }, uGlow: { value: 0 }, uTime: billU.uTime };
+    const signMat = new THREE.ShaderMaterial({
+      uniforms: signU,
+      vertexShader: `varying vec2 vUv; void main() { vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
+      fragmentShader: `
+        uniform sampler2D map; uniform sampler2D idMap; uniform vec4 uLit; uniform float uGlow; uniform float uTime;
+        varying vec2 vUv;
+        void main() {
+          vec4 c = texture2D(map, vUv);
+          if (c.a < 0.4) discard;
+          float id = floor(texture2D(idMap, vUv).r * 5.0 + 0.5);
+          float lit = id < 1.5 ? uLit.x : id < 2.5 ? uLit.y : id < 3.5 ? uLit.z : uLit.w;
+          float g = dot(c.rgb, vec3(0.3, 0.59, 0.11));
+          vec3 off = vec3(0.24, 0.28, 0.40) + g * 0.10;                       // 빈 칸: 불 꺼진 유리
+          vec3 on = c.rgb * (1.0 + uGlow * (0.07 + 0.04 * sin(uTime * 2.0)));
+          vec3 col = mix(off, on, min(lit, 1.0)) + max(lit - 1.0, 0.0) * 0.7;  // 끼우는 순간 번쩍
+          if (id < 0.5) col = c.rgb * mix(0.86, 1.0, uGlow);                   // 사람 그림과 받침은 늘 보임
+          gl_FragColor = vec4(col, 1.0);
+        }`,
+    });
+    const sign = new THREE.Mesh(new THREE.PlaneGeometry(signW, signH), signMat);
+    sign.position.set(0, signH / 2 - 0.05, SG.z);
+    const signBack = new THREE.Mesh(new THREE.PlaneGeometry(signW, signH), new THREE.MeshBasicMaterial({ map: T.harbor_bulb, alphaTest: 0.4, color: 0x3a3550, side: THREE.BackSide }));
+    signBack.position.copy(sign.position);
+    s.add(sign, signBack);
+    colliders.push({ x: 0, z: SG.z, r: 1.6 });
+    const signGlow = glowSprite(17, 0xffe7a8, 0, signH * 0.56, SG.z - 0.4, 0);
+    faceCam.push(signGlow);
+    const signLight = new THREE.PointLight(0xfff0c8, 0, 40, 2);
+    signLight.position.set(0, signH * 0.5, SG.z + 3);
+    s.add(signLight);
+    const cellAt = p => ({ x: (p.u - 0.5) * signW, y: sign.position.y + (0.5 - p.v) * signH, z: SG.z + 0.25 });
+    spots.push({ key: "bulb", tag: "05", text: "3만 3,000개 협력사와 함께 미래를 만들어 갑니다", r: 4.2, x: 0, z: -20.5, on: () => !mission.carry.length });
+
+    // 퍼즐 조각: 한쪽은 볼록, 한쪽은 오목
+    const pieceGeo = (() => {
+      const sh = new THREE.Shape(), a = 0.34, k = 0.13;
+      sh.moveTo(-a, -a); sh.lineTo(a, -a);
+      sh.lineTo(a, -k); sh.absarc(a + k * 0.75, 0, k, -Math.PI * 0.72, Math.PI * 0.72, false); sh.lineTo(a, a);   // 오른쪽 볼록
+      sh.lineTo(k, a); sh.absarc(0, a - k * 0.75, k, Math.PI * 0.22, Math.PI * 0.78 + Math.PI, true); sh.lineTo(-a, a); // 위쪽 오목
+      sh.lineTo(-a, -a);
+      const g = new THREE.ExtrudeGeometry(sh, { depth: 0.13, bevelEnabled: true, bevelSize: 0.025, bevelThickness: 0.025, bevelSegments: 2, curveSegments: 10 });
+      g.translate(0, 0, -0.065);
+      return g;
+    })();
+    function ring(x, z, color) {
+      const geo = new THREE.RingGeometry(0.62, 0.8, 48);
+      geo.rotateX(-Math.PI / 2);
+      const m = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.9, depthWrite: false, fog: false }));
+      m.position.set(x, 0.08, z);
+      m.renderOrder = 5;
+      s.add(m);
+      return m;
+    }
+    const spark = kitSparks(s, dot, 60, 0xfff1a0, 0.24, 2.4);
+    const missionEl = document.getElementById("mission");
+    const mission = { carry: [], placed: 0, total: HARBOR_PIECES.length, party: 0 };
+    function showMission() {
+      const all = mission.placed === mission.total;
+      missionEl.classList.toggle("done", all);
+      missionEl.innerHTML = all
+        ? `<b>퍼즐 조각 ${mission.total}/${mission.total}</b>3만 3,000개 협력사와 함께 미래를 만들어 갑니다`
+        : `<b>퍼즐 조각 ${mission.placed}/${mission.total}</b>${mission.carry.length ? "부두 끝의 전구에 조각을 끼우세요" : "시장 가게에서 퍼즐 조각을 모으세요"}`;
+    }
+    const pieces = HARBOR_PIECES.map(p => {
+      const home = { x: p.x, y: 2.0, z: HARBOR.stallZ + 2.5 };
+      // 노을 조명이 강해 밝은 색이 하얗게 날아가므로 바탕색은 낮추고 제 색으로 조금 빛나게 합니다
+      const m = new THREE.Mesh(pieceGeo, new THREE.MeshStandardMaterial({ color: new THREE.Color(p.color).multiplyScalar(0.55), roughness: 0.7, metalness: 0, emissive: new THREE.Color(p.color), emissiveIntensity: 0.3 }));
+      m.position.set(home.x, home.y, home.z);
+      s.add(m);
+      const piece = { ...p, m, home, state: "stall", cur: new THREE.Vector3(home.x, home.y, home.z), ring: ring(p.x, HARBOR.stallZ + 3.1, p.color), lit: 0, target: null };
+      piece.target = cellAt(p);
+      spots.push({
+        key: "piece" + p.id, tag: p.tag, text: p.text, label: "받기", hot: "KeyF", r: 2.6, x: p.x, z: HARBOR.stallZ + 3.1,
+        on: () => piece.state === "stall",
+        act: () => { piece.state = "carry"; mission.carry.push(piece); spark.burst(piece.cur.x, piece.cur.y, piece.cur.z, 1.0, 2.2); showMission(); },
+      });
+      spots.push({ key: "stall" + p.id, tag: p.tag, text: p.text, r: 2.6, x: p.x, z: HARBOR.stallZ + 3.1, on: () => piece.state !== "stall" }); // 받은 뒤에도 설명은 볼 수 있게
+      return piece;
+    });
+    const FIT = { lead: 0.6, gap: 0.85, fly: 0.65, tail: 1.3 };
+    spots.push({
+      key: "fit", tag: "미션", text: "전구에 퍼즐 조각 끼우기", label: "끼우기", hot: "KeyF", r: 4.2, x: 0, z: -20.5,
+      on: () => mission.carry.length > 0 && !acting,
+      act: () => {
+        const list = mission.carry.splice(0);
+        list.forEach(p => { p.state = "fly"; p.from = p.cur.clone(); });
+        heroYaw = 0; // 전구를 바라봅니다
+        acting = { kind: "fit", t: 0, dur: FIT.lead + list.length * FIT.gap + FIT.tail, list, fromX: pos.x, fromZ: pos.z, camYaw: yaw, camPitch: pitch, camDist: CAM.dist, done: () => {
+          CAM.dist = CHAR_DEFS[charId].cam.dist; CAM.height = CHAR_DEFS[charId].cam.height;
+          if (mission.placed === mission.total) mission.party = 0.0001;
+          showMission();
+        } };
+        showMission();
+      },
+    });
+
+    // 부두의 줄 전구: 미션을 마치면 전구 쪽부터 차례로 켜집니다
+    const bulbs = [];
+    for (const side of [-1, 1]) {
+      const posts = deckPosts.filter(p => Math.sign(p.x) === side).sort((a, b) => a.z - b.z);
+      for (let i = 0; i < posts.length - 1; i++) for (let j = 1; j <= 5; j++) {
+        const k = j / 6;
+        bulbs.push({ x: posts[i].x, y: 2.72 - Math.sin(k * Math.PI) * 0.42, z: kMix(posts[i].z, posts[i + 1].z, k) });
+      }
+    }
+    bulbs.sort((a, b) => a.z - b.z);
+    const bulbMesh = new THREE.InstancedMesh(new THREE.SphereGeometry(0.1, 10, 8), new THREE.MeshBasicMaterial({ color: 0xffffff }), Math.max(1, bulbs.length));
+    const bulbOff = new THREE.Color(0x8d7f73), bulbOn = new THREE.Color(0xffe9a6), tmpC = new THREE.Color(), dummy = new THREE.Object3D();
+    bulbs.forEach((b, i) => { dummy.position.set(b.x, b.y, b.z); dummy.updateMatrix(); bulbMesh.setMatrixAt(i, dummy.matrix); bulbMesh.setColorAt(i, bulbOff); });
+    bulbMesh.frustumCulled = false;
+    s.add(bulbMesh);
+    const bgP = new Float32Array(bulbs.length * 3);
+    bulbs.forEach((b, i) => bgP.set([b.x, b.y, b.z], i * 3));
+    const bgGeo = new THREE.BufferGeometry();
+    bgGeo.setAttribute("position", new THREE.BufferAttribute(bgP, 3));
+    const bulbGlow = new THREE.Points(bgGeo, new THREE.PointsMaterial({ map: dot, color: 0xffd98a, size: 0.9, transparent: true, opacity: 0, depthWrite: false, blending: THREE.AdditiveBlending, fog: false }));
+    bulbGlow.frustumCulled = false;
+    s.add(bulbGlow);
+    // 가로등 불빛(미션을 마치면 켜짐)
+    const lampGlows = lampAt.map(l => { const g = glowSprite(2.6, 0xffcf7a, l.x, 3.5, l.z, 0); faceCam.push(g); return g; });
+
+    // 갈매기: 바다 위를 맴돕니다
+    const gullMat = new THREE.MeshBasicMaterial({ color: 0xfffaf2, side: THREE.DoubleSide, fog: false });
+    const wingGeo = new THREE.BufferGeometry();
+    wingGeo.setAttribute("position", new THREE.Float32BufferAttribute([0, 0, -0.16, 0, 0, 0.2, 0.95, 0, 0.04], 3));
+    const gulls = [];
+    for (let i = 0; i < 7; i++) {
+      const g = new THREE.Group(), l = new THREE.Mesh(wingGeo, gullMat), r = new THREE.Mesh(wingGeo, gullMat);
+      r.scale.x = -1;
+      g.add(l, r);
+      s.add(g);
+      gulls.push({ g, l, r, cx: -18 + i * 7, cz: -22 - (i * 13 % 30), rad: 9 + (i * 5 % 9), y: 9 + (i * 3 % 7), sp: 0.22 + (i % 3) * 0.06, ph: i * 1.7 });
+    }
+
+    let mt = 0, lightsK = 0;
+    const chainAt = new THREE.Vector3();
+    function update(dt) {
+      mt += dt;
+      waterU.uTime.value = mt;
+      const P = heroPose;
+      for (const k in P) P[k] = 0;
+      for (const g of faceCam) g.rotation.y = yaw;
+      for (const b of boats) {
+        b.m.position.y = b.y + Math.sin(mt * 0.9 + b.ph) * 0.09;
+        b.m.rotation.set(Math.sin(mt * 0.7 + b.ph) * 0.03, b.yaw + Math.sin(mt * 0.23 + b.ph) * 0.03, Math.sin(mt * 0.83 + b.ph * 1.3) * 0.045);
+      }
+      for (const q of gulls) {
+        const a = mt * q.sp + q.ph, flap = Math.sin(mt * 6 + q.ph) * 0.55;
+        q.g.position.set(q.cx + Math.cos(a) * q.rad, q.y + Math.sin(mt * 0.5 + q.ph) * 0.8, q.cz + Math.sin(a) * q.rad);
+        q.g.rotation.y = -a;
+        q.l.rotation.z = flap; q.r.rotation.z = -flap;
+      }
+
+      // 조각: 가게 앞에 떠 있거나, 캐릭터 뒤를 줄지어 따라오거나, 전구로 날아갑니다
+      const fx = -Math.sin(heroYaw), fz = -Math.cos(heroYaw);
+      pieces.forEach(p => {
+        const m = p.m;
+        p.ring.visible = p.state === "stall";
+        p.ring.scale.setScalar(1 + Math.sin(mt * 4) * 0.1);
+        if (p.state === "stall") {
+          p.cur.set(p.home.x, p.home.y + Math.sin(mt * 2 + p.id) * 0.14, p.home.z);
+          m.rotation.set(0, mt * 1.4 + p.id, 0);
+          m.scale.setScalar(1.6);
+        } else if (p.state === "carry") {
+          const k = mission.carry.indexOf(p);
+          chainAt.set(pos.x - fx * (1.0 + k * 0.85), pos.y + 1.05 + Math.sin(mt * 3 + k * 1.3) * 0.12, pos.z - fz * (1.0 + k * 0.85));
+          p.cur.lerp(chainAt, Math.min(1, dt * (7 - k * 0.9)));
+          m.rotation.set(Math.sin(mt * 2 + k) * 0.2, mt * 1.6 + k, 0);
+          m.scale.setScalar(0.72);
+        }
+        m.position.copy(p.cur);
+      });
+
+      if (acting && acting.kind === "fit") {
+        const a = acting, t = a.t;
+        // 연출 카메라: 뒤로 물러나 전구 전체를 올려다봅니다
+        const ck = kEase(kSeg(t, 0, 0.7)) * (1 - kEase(kSeg(t, a.dur - 0.6, a.dur)));
+        yaw = a.camYaw + Math.atan2(Math.sin(-a.camYaw), Math.cos(-a.camYaw)) * ck;
+        pitch = kMix(a.camPitch, -0.06, ck);
+        CAM.dist = kMix(a.camDist, a.camDist * 2.3, ck);
+        CAM.height = CHAR_DEFS[charId].cam.height + 3.4 * ck;
+        const k0 = kEase(kSeg(t, 0, 0.4));
+        pos.x = kMix(a.fromX, 0, k0); pos.z = kMix(a.fromZ, -19.4, k0);
+        P.armsFwd = 1; P.armsPitch = -0.2;
+        a.list.forEach((p, j) => {
+          const t0 = FIT.lead + j * FIT.gap, k = kSeg(t, t0, t0 + FIT.fly);
+          if (k > 0 && k < 1) P.armsPitch = -0.2 - Math.sin(k * Math.PI) * 0.9; // 조각을 올려 보내는 팔
+          if (p.state === "fly") {
+            const e = kEase(k);
+            p.cur.set(kMix(p.from.x, p.target.x, e), kMix(p.from.y, p.target.y, e) + Math.sin(e * Math.PI) * 1.6, kMix(p.from.z, p.target.z, e));
+            p.m.position.copy(p.cur);
+            p.m.rotation.set(0, (1 - e) * 6, 0);
+            p.m.scale.setScalar(0.72 + e * 2.4);
+            if (k >= 1) { // 칸에 끼워짐
+              p.state = "placed"; p.m.visible = false; p.lit = 0.0001; mission.placed++;
+              spark.burst(p.target.x, p.target.y, p.target.z + 0.4, 2.0, 2.6);
+              showMission();
+            }
+          }
+        });
+        const cheer = Math.sin(kSeg(t, a.dur - 0.9, a.dur) * Math.PI);
+        if (cheer > 0) { P.cheer = cheer; P.hop = cheer * 0.28; P.armsFwd = 1 - kSeg(t, a.dur - 0.9, a.dur - 0.7); }
+      }
+      // 끼운 칸이 켜지는 과정: 번쩍였다가 제 색으로
+      const L = signU.uLit.value;
+      pieces.forEach(p => {
+        if (p.lit > 0 && p.lit < 1) p.lit = Math.min(1, p.lit + dt / 0.9);
+        const v = p.lit <= 0 ? 0 : p.lit < 0.35 ? p.lit / 0.35 * 1.7 : kMix(1.7, 1, kSeg(p.lit, 0.35, 1));
+        if (p.id === 1) L.x = v; else if (p.id === 2) L.y = v; else if (p.id === 3) L.z = v; else L.w = v;
+      });
+
+      // 네 칸이 다 차면 전구가 밝아지고 항구에 불이 들어옵니다
+      if (mission.party > 0) {
+        mission.party += dt;
+        const k = kEase(kSeg(mission.party, 0.2, 2.2));
+        signU.uGlow.value = k;
+        signGlow.material.opacity = 0.3 * k * (1 + Math.sin(mt * 1.8) * 0.07); // 글자가 묻히지 않을 만큼만
+        signLight.intensity = 1.5 * k;
+        lightsK = kSeg(mission.party, 0.8, 4.2);
+        if (mission.party < 3.2) {
+          const c = Math.sin(kSeg(mission.party, 0.3, 1.7) * Math.PI);
+          P.cheer = Math.max(P.cheer, c); P.hop = Math.max(P.hop, c * 0.34);
+        }
+        bulbs.forEach((b, i) => {
+          const on = kSeg(lightsK * (bulbs.length + 6), i, i + 6);
+          bulbMesh.setColorAt(i, tmpC.copy(bulbOff).lerp(bulbOn, on));
+        });
+        if (bulbMesh.instanceColor) bulbMesh.instanceColor.needsUpdate = true;
+        bulbGlow.material.opacity = 0.8 * lightsK;
+        lampGlows.forEach(g => { g.material.opacity = 0.6 * kSeg(mission.party, 2.6, 4.6); });
+      }
+      spark.step(dt);
+    }
+    showMission();
+
+    return {
+      scene: s, spots, clickables, colliders,
+      enter() { missionEl.hidden = false; showMission(); },
+      leave() { missionEl.hidden = true; },
+      // 걷는 범위: 부둣가 + 부두 세 개 + 전구 마당 (캐릭터 중심이 갈 수 있는 범위)
+      bounds: {
+        shapes: [
+          { minX: -26, maxX: 26, minZ: 5.6, maxZ: 31 },
+          { minX: HARBOR.pier.x0 + 0.5, maxX: HARBOR.pier.x1 - 0.5, minZ: HARBOR.pier.z0, maxZ: 8 },
+          ...HARBOR.side.map(p => ({ minX: p.x0 + 0.5, maxX: p.x1 - 0.5, minZ: p.z0 + 0.5, maxZ: 8 })),
+          { cx: HARBOR.deck.x, cz: HARBOR.deck.z, r: HARBOR.deck.r - 0.6 },
+        ],
+        cam: { minX: -40, maxX: 40, minZ: -70, maxZ: 36.5 },
+      },
+      spawn: new THREE.Vector3(0, 0, 27), yaw: 0,
+      update,
+    };
+  });
+}
+
 /* ---------- 공간 목록 ---------- */
 const worlds = {
   gallery: {
@@ -1616,8 +3012,8 @@ let yaw = 0, pitch = 0.28, vy = 0, onGround = true;  // yaw·pitch = 카메라 �
 
 /* ---------- 캐릭터: 베이비 흰디 · 눈곰이 ---------- */
 const CHAR_DEFS = {
-  heendy: { name: "베이비 흰디", model: "assets/models/baby_heendy.glb", height: 1.15, shadow: 1.0, cam: { dist: 3.4, height: 0.82, shoulder: 0.28 }, hold: { f: 0.36, y: 0.3, tool: 1.05 } },
-  nungom: { name: "눈곰이", model: "assets/models/nungom.glb", tex: "assets/game/nungom_tex.jpg", height: 1.6, shadow: 1.5, cam: { dist: 4.1, height: 1.15, shoulder: 0.38 }, hold: { f: 0.55, y: 0.6, tool: 1.2 } },
+  heendy: { name: "베이비 흰디", model: "assets/models/baby_heendy.glb", height: 1.15, shadow: 1.0, cam: { dist: 3.4, height: 0.82, shoulder: 0.28 }, hold: { f: 0.36, y: 0.3, tool: 1.05 }, cape: { y: 0.5, z: 0.24, w: 0.56, len: 0.46 } },
+  nungom: { name: "눈곰이", model: "assets/models/nungom.glb", tex: "assets/game/nungom_tex.jpg", height: 1.6, shadow: 1.5, cam: { dist: 4.1, height: 1.15, shoulder: 0.38 }, hold: { f: 0.55, y: 0.6, tool: 1.2 }, cape: { y: 1.22, z: 0.43, w: 0.82, len: 0.9 } },
 };
 const hero = new THREE.Group();
 const heroBody = new THREE.Group();
@@ -1803,6 +3199,7 @@ function setCharacter(id) {
   const def = CHAR_DEFS[id];
   while (heroBody.children.length) heroBody.remove(heroBody.children[0]);
   heroBody.add(chars[id].root);
+  fitCape();
   Object.assign(CAM, def.cam);
   document.querySelectorAll(".char").forEach(b => b.setAttribute("aria-pressed", String(b.dataset.char === id)));
   poseHero();
@@ -1817,12 +3214,36 @@ function updateCamera() {
   const cp = Math.cos(pitch), d = CAM.dist;
   camera.position.set(camTarget.x + Math.sin(yaw) * cp * d, camTarget.y + Math.sin(pitch) * d, camTarget.z + Math.cos(yaw) * cp * d);
   clampToBounds(camera.position, -0.2, 7); // 벽 밖으로 카메라가 빠지지 않게
-  camera.position.y = Math.max(0.3, camera.position.y);
+  camera.position.y = Math.max(groundAt(camera.position.x, camera.position.z) + 0.35, camera.position.y);
   camera.lookAt(camTarget);
 }
+// 그 자리의 땅 높이. 언덕이 있는 공간은 world.height(x, z)를 가집니다.
+function groundAt(x, z) { return world.height ? world.height(x, z) : 0; }
 // 공간 경계 안으로 좌표를 묶습니다. 네모난 방은 pad만큼 안쪽, 둥근 공간은 roundPad만큼 바깥까지 허용합니다.
 function clampToBounds(v, pad, roundPad) {
   const b = world.bounds;
+  if (b.shapes) { // 여러 도형을 합친 걷는 범위(부두처럼 길이 갈라지는 공간). 도형은 캐릭터 중심이 갈 수 있는 범위로 적습니다.
+    if (roundPad > 0) { // 카메라는 넓은 네모 안에서 자유롭게
+      if (b.cam) { v.x = Math.max(b.cam.minX, Math.min(b.cam.maxX, v.x)); v.z = Math.max(b.cam.minZ, Math.min(b.cam.maxZ, v.z)); }
+      return;
+    }
+    let bx = v.x, bz = v.z, best = Infinity;
+    for (const sh of b.shapes) { // 어느 도형 안에든 있으면 그대로, 아니면 가장 가까운 도형의 가장자리로
+      let x, z;
+      if (sh.r) {
+        const dx = v.x - sh.cx, dz = v.z - sh.cz, d = Math.hypot(dx, dz);
+        if (d <= sh.r) return;
+        x = sh.cx + dx / d * sh.r; z = sh.cz + dz / d * sh.r;
+      } else {
+        x = Math.max(sh.minX, Math.min(sh.maxX, v.x)); z = Math.max(sh.minZ, Math.min(sh.maxZ, v.z));
+        if (x === v.x && z === v.z) return;
+      }
+      const d2 = (x - v.x) * (x - v.x) + (z - v.z) * (z - v.z);
+      if (d2 < best) { best = d2; bx = x; bz = z; }
+    }
+    v.x = bx; v.z = bz;
+    return;
+  }
   if (b.r) {
     const dx = v.x - b.cx, dz = v.z - b.cz, d = Math.hypot(dx, dz), lim = b.r + roundPad;
     if (d > lim) { v.x = b.cx + dx / d * lim; v.z = b.cz + dz / d * lim; }
@@ -1889,13 +3310,16 @@ function openModal(go) {
   for (const k in keys) keys[k] = false;
   resetJoy(); look = null; tap = null;
   if (document.pointerLockElement && document.exitPointerLock) document.exitPointerLock();
-  modalMsg.innerHTML = `<b>[${DEST[go].name}]</b>으로 이동하시겠습니까?`;
+  // 이름 끝 글자의 받침에 따라 '로/으로'를 고릅니다(받침 없음·ㄹ 받침은 '로').
+  const last = DEST[go].name.charCodeAt(DEST[go].name.length - 1) - 0xAC00;
+  const josa = last >= 0 && last < 11172 && (last % 28 === 0 || last % 28 === 8) ? "로" : "으로";
+  modalMsg.innerHTML = `<b>[${DEST[go].name}]</b>${josa} 이동하시겠습니까?`;
   modalEl.hidden = false;
   document.getElementById("yes").focus();
 }
 function closeModal() { modalEl.hidden = true; pendingGo = null; paused = false; }
 // 공간은 처음 들어갈 때 불러옵니다(첫 화면을 가볍게).
-const WORLD_BUILDERS = { forest: buildForest, garden: buildGarden };
+const WORLD_BUILDERS = { forest: buildForest, garden: buildGarden, hero: buildHero, light: buildLight, harbor: buildHarbor };
 const worldJobs = {};
 function ensureWorld(go) {
   if (worlds[go]) return Promise.resolve(worlds[go]);
@@ -1908,7 +3332,7 @@ function enterWorld(go) {
   world = worlds[go];
   if (world.enter) world.enter();
   seated = null; acting = null; activeSpot = null; actEl.hidden = true;
-  CAM.dist = CHAR_DEFS[charId].cam.dist;
+  CAM.dist = CHAR_DEFS[charId].cam.dist; CAM.height = CHAR_DEFS[charId].cam.height;
   pos.copy(world.spawn); yaw = world.yaw; pitch = 0.28; vy = 0; onGround = true;
   heroYaw = world.yaw; walkAmt = 0;
   world.scene.add(hero, heroShadow);
@@ -2026,11 +3450,15 @@ function step(dt) {
   }
   clampToBounds(pos, -PLAYER.radius, 0);
 
+  const ground = groundAt(pos.x, pos.z);
   if (jumpQueued && onGround) { vy = PLAYER.jump; onGround = false; }
   jumpQueued = false;
-  vy -= PLAYER.gravity * dt;
-  pos.y += vy * dt;
-  if (pos.y <= 0) { pos.y = 0; vy = 0; onGround = true; }
+  if (onGround) { pos.y = ground; vy = 0; } // 땅을 따라 걷기(비탈 포함)
+  else {
+    vy -= PLAYER.gravity * dt;
+    pos.y += vy * dt;
+    if (pos.y <= ground) { pos.y = ground; vy = 0; onGround = true; }
+  }
   if (seated) { pos.set(seated.x, seated.y, seated.z); vy = 0; onGround = true; heroYaw = seated.yaw; }
 
   // 캐릭터는 이동 방향으로 몸을 돌림 (카메라 기준 이동)
@@ -2049,8 +3477,9 @@ function poseHero() {
   if (c) c.update({ phase: walkPhase, amt: walkAmt, onGround, vy, t: heroTime, act: acting, sit: seated ? 1 : 0, pose: heroPose });
   hero.position.copy(pos);
   hero.rotation.y = heroYaw;
-  heroShadow.position.set(pos.x, 0.06, pos.z);
-  heroShadow.scale.setScalar(CHAR_DEFS[charId].shadow * Math.max(0.4, 1 - pos.y * 0.25));
+  const ground = groundAt(pos.x, pos.z);
+  heroShadow.position.set(pos.x, ground + 0.06, pos.z);
+  heroShadow.scale.setScalar(CHAR_DEFS[charId].shadow * Math.max(0.4, 1 - (pos.y - ground) * 0.25));
 }
 
 /* ---------- 가까운 포스터 캡션 ---------- */
@@ -2087,6 +3516,7 @@ function frame() {
   if (running && !paused) { step(dt); updateCaption(); } else poseHero();
   billU.uRight.value.set(Math.cos(yaw), 0, -Math.sin(yaw));
   billU.uHero.value.copy(pos);
+  capeU.uFlutter.value += (walkAmt - capeU.uFlutter.value) * Math.min(1, dt * 6);
   if (world.update) world.update(dt);
   renderer.render(world.scene, camera);
   requestAnimationFrame(frame);
