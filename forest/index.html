@@ -119,6 +119,74 @@
   #mission b { font-weight: 600; color: var(--cyan); font-variant-numeric: tabular-nums; }
   #mission.done { background: rgba(22, 92, 60, 0.82); }
   #mission.done b { color: #fff3a6; }
+  /* 길잡이가 있는 공간: 미션 안내가 캐릭터 머리 위를 따라다니고, 그 위에서 화살표가 다음 목적지를 가리킵니다 */
+  #mission.over {
+    left: 0; top: 0; max-width: none; white-space: nowrap;
+    display: flex; align-items: baseline; gap: 0.5rem;
+    padding: 0.32rem 0.85rem; border-radius: 999px;
+    font-size: 0.8rem; will-change: transform; transition: opacity 0.25s;
+    box-shadow: 0 4px 14px rgba(0, 0, 0, 0.22);
+  }
+  #mission.over.off { opacity: 0; }
+  #mission.over::after { content: attr(data-dist); color: var(--mute); font-variant-numeric: tabular-nums; }
+  #mission.over[data-dist=""]::after { content: none; }
+  #guide {
+    left: 0; top: 0; width: 0; height: 0; pointer-events: none; will-change: transform;
+    filter: drop-shadow(0 3px 0 #8a5d00) drop-shadow(0 7px 7px rgba(0, 0, 0, 0.35));
+  }
+  #guide .tilt { position: absolute; left: -31px; top: -56px; width: 62px; height: 62px; transform: perspective(260px) rotateX(54deg); }
+  #guide svg { display: block; width: 100%; height: 100%; overflow: visible; }
+  #guide path { fill: #ffd84a; stroke: #fff8d6; stroke-width: 2.6; stroke-linejoin: round; }
+  /* 미니맵: 카메라가 보는 쪽이 위. 가운데 화살표가 캐릭터, 노란 점이 미션 목적지 */
+  :root { --radar: 152px; }
+  #radar {
+    left: calc(18px + env(safe-area-inset-left, 0px));
+    top: calc(18px + env(safe-area-inset-top, 0px));
+    width: var(--radar); display: grid; gap: 8px; justify-items: center; pointer-events: none;
+  }
+  #minimap {
+    display: block; width: var(--radar); height: var(--radar); border-radius: 50%; background: #41703d;
+    box-shadow: 0 0 0 3px rgba(12, 12, 20, 0.8), 0 0 0 4.5px rgba(241, 238, 248, 0.4), 0 8px 22px rgba(0, 0, 0, 0.35);
+  }
+  #place {
+    max-width: 100%; padding: 0.14rem 0.65rem; border-radius: 999px; background: var(--glass); color: var(--ink);
+    font: 600 0.74rem var(--body); white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  }
+  @media (max-width: 640px), (max-height: 480px) {
+    :root { --radar: 104px; }
+    #place { display: none; }
+    #mission.over { font-size: 0.74rem; padding: 0.26rem 0.7rem; }
+  }
+  @media (max-width: 640px) { body.has-radar #caption { top: calc(134px + env(safe-area-inset-top, 0px)); } }
+  /* 사진 카드: 미션 한 단계를 마칠 때마다 실제 활동 사진을 보여 줍니다 */
+  #photo {
+    position: fixed; inset: 0; z-index: 28;
+    display: grid; grid-template-columns: minmax(0, 1fr); justify-items: center; align-content: center; gap: 0.9rem; padding: 16px;
+    background: rgba(7, 6, 13, 0.42);
+  }
+  #photo[hidden] { display: none; }
+  #photo figure {
+    position: relative; margin: 0; width: fit-content; max-width: min(27rem, 100%); padding: 10px 10px 0; border-radius: 8px; overflow: hidden;
+    background: #fbfaf4; color: #1d2a21; transform: rotate(-1.4deg);
+    box-shadow: 0 22px 60px rgba(0, 0, 0, 0.5);
+    animation: photo-in 0.42s cubic-bezier(0.2, 1.3, 0.4, 1) both;
+  }
+  /* 카드 폭은 사진에 맞추고(세로로 긴 사진은 높이 한도에 맞춰 줄어듦), 설명은 그 폭 안에서 줄을 바꿉니다 */
+  #photo img { display: block; width: auto; height: auto; max-width: 100%; max-height: 56vh; margin: 0 auto; border-radius: 4px; background: #e6ede0; }
+  #photo figcaption { box-sizing: border-box; width: 0; min-width: 100%; display: grid; gap: 0.3rem; padding: 0.7rem 0.3rem 0.95rem; font-size: 0.9rem; line-height: 1.4; word-break: keep-all; text-wrap: balance; }
+  #photo figcaption b { justify-self: start; padding: 0.08rem 0.6rem; border-radius: 999px; background: #1f7a4d; color: #fff; font-size: 0.74rem; font-weight: 600; font-variant-numeric: tabular-nums; }
+  #photo figcaption small { color: #6b766d; font-size: 0.74rem; }
+  #photo .bar { position: absolute; left: 0; bottom: 0; height: 4px; width: 100%; background: #1f7a4d; transform-origin: left; animation: photo-bar 9s linear both; }
+  #photo p { margin: 0; font-size: 0.8rem; color: var(--ink); text-shadow: 0 1px 4px rgba(0, 0, 0, 0.6); }
+  @keyframes photo-in { from { opacity: 0; transform: translateY(26px) rotate(-7deg) scale(0.86); } }
+  @keyframes photo-bar { to { transform: scaleX(0); } }
+  @media (max-height: 480px) { /* 가로로 든 휴대폰: 사진 옆에 설명을 둡니다 */
+    #photo { gap: 0.35rem; padding: 8px; }
+    #photo figure { display: grid; grid-template-columns: auto minmax(9rem, 13rem); align-items: center; max-width: 100%; padding: 8px 8px 12px; }
+    #photo img { max-width: 58vw; max-height: calc(100vh - 78px); }
+    #photo figcaption { width: auto; min-width: 0; padding: 0.3rem 0.4rem 0.3rem 0.8rem; font-size: 0.82rem; }
+  }
+  @media (prefers-reduced-motion: reduce) { #photo figure { animation: none; } }
   #act kbd, #keys kbd {
     display: inline-block; min-width: 1.5em; padding: 0.05em 0.4em; border-radius: 6px;
     font: 600 0.78em var(--body); text-align: center;
@@ -254,6 +322,16 @@
   <dt data-row="travel"><kbd>E</kbd></dt><dd data-row="travel">공간 이동</dd>
 </dl>
 <div id="mission" class="hud" hidden></div>
+<div id="guide" class="hud" hidden aria-hidden="true"><div class="tilt"><svg viewBox="-20 -24 40 48"><path d="M0-21 L16 17 L0 8 L-16 17 Z"/></svg></div></div>
+<div id="radar" class="hud" hidden aria-hidden="true"><canvas id="minimap"></canvas><span id="place"></span></div>
+<div id="photo" hidden role="dialog" aria-modal="true" aria-labelledby="photo-cap">
+  <figure>
+    <img id="photo-img" alt="">
+    <figcaption><b id="photo-step"></b><span id="photo-cap"></span><small id="photo-from"></small></figcaption>
+    <span class="bar"></span>
+  </figure>
+  <p>아무 키나 누르거나 화면을 누르면 닫힙니다</p>
+</div>
 <div id="modal" hidden role="dialog" aria-modal="true" aria-labelledby="modal-msg">
   <div class="sheet">
     <p id="modal-msg"></p>
@@ -665,6 +743,20 @@ const BOARD_FIT = { x: -0.022, y: 0.426, h: 0.455, depth: 0.5 }; // 안내판에
 const ROTOR_FIT = { y: 0.9, f: 0.17 }; // 풍력 탑에서 날개 축이 달리는 자리(탑 높이 대비 높이·앞으로 나온 정도)
 const CAN = { yaw: 0, tiltX: 0.9, tiltZ: 0 }; // 물뿌리개 모델의 주둥이 방향 보정과 기울이는 축
 const PLANT_SPOTS = [{ x: -3.6, z: 13.5 }, { x: 4.6, z: 6.5 }, { x: -4.2, z: -1.5 }]; // 나무 심기 미션 자리
+// 나무를 한 그루 심을 때마다 보여 주는 실제 나무심기 사진. 그림과 설명은 뉴스룸 게시물에 실린 그대로 씁니다(고쳐 쓰지 않음).
+// 출처: 현대백화점그룹 뉴스룸 H.스토리 "현대백화점그룹 임직원들이 4월마다 삽을 들고 용인에 가는 이유는?" (2026.04.27, seq=523)
+const FOREST_NEWS = {
+  from: "현대백화점그룹 뉴스룸 H.스토리 · 2026.04.27",
+  photos: [
+    { src: "assets/game/news_forest_1.jpg", cap: "탄소중립의 숲 나무심기 봉사활동에 참여 중인 현대백화점그룹 임직원들의 모습" },
+    { src: "assets/game/news_forest_2.jpg", cap: "탄소중립의 숲 나무심기 봉사활동에 참여 중인 현대백화점그룹 임직원들의 모습" },
+    { src: "assets/game/news_forest_3.jpg", cap: "2026년 봉사활동 사진" },
+  ],
+};
+function forestPhoto(n) { // n번째(0부터) 나무를 심었을 때의 사진 카드
+  const p = FOREST_NEWS.photos[n];
+  return p && { src: p.src, cap: p.cap, from: FOREST_NEWS.from, step: `나무 심기 ${n + 1}/${PLANT_SPOTS.length}` };
+}
 // 힉스필드로 3D 변환한 소품. 파일(assets/models/p_이름.glb + assets/game/p_이름.jpg)이 있으면 그림 대신 세웁니다.
 const SOLID_NAMES = ["tree_round", "tree_pine", "tree_twin", "tree_birch", "tree_oak", "tree_cypress", "bigtree", "bush",
   "cabin", "bench", "gate", "board", "barrow", "birdhouse", "signpost", "shovel", "rock", "stump", "mushlog",
@@ -1113,6 +1205,8 @@ function buildForest() {
               CAM.dist = CHAR_DEFS[charId].cam.dist;
               colliders.push({ x: p.x, z: p.z, r: 0.45 });
               if (mission.done === mission.total) mission.cheer = 0.0001;
+              // 심을 때마다 실제 나무심기 사진을 보여 줍니다. 마지막 그루는 나무가 자라는 모습을 먼저 보여 준 뒤에.
+              mission.photo = { n: mission.done - 1, wait: mission.done === mission.total ? 3.7 : 0.35 };
               showMission();
             } };
         },
@@ -1264,6 +1358,11 @@ function buildForest() {
       stepBurst(dust, dt, 6.5); stepBurst(spark, dt, 2.2);
 
       if (mission.cheer > 0) mission.cheer += dt;
+      if (mission.photo && !acting && !paused && (mission.photo.wait -= dt) <= 0) {
+        const card = forestPhoto(mission.photo.n);
+        mission.photo = null;
+        if (card) showPhoto(card);
+      }
       for (const p of plots) {
         p.mark.visible = mission.have > 0 && !p.planted && !(acting && acting.plot === p);
         p.mark.scale.setScalar(pulse);
@@ -1277,13 +1376,69 @@ function buildForest() {
     }
     showMission();
 
+    // ---------- 미니맵 바탕: 숲을 위에서 본 그림 (단위 m, 위쪽이 북) ----------
+    const layer = mapLayer(-54, -44, 54, 60, g => {
+      const dot = (x, z, r, fill, line) => {
+        g.beginPath(); g.arc(x, z, r, 0, Math.PI * 2); g.fillStyle = fill; g.fill();
+        if (line) { g.lineWidth = 0.22; g.strokeStyle = line; g.stroke(); }
+      };
+      const box = (x, z, w, d, yaw, fill, line) => { // yaw = 소품이 도는 각도(3D 와 같은 값)
+        g.save(); g.translate(x, z); g.rotate(-yaw);
+        g.fillStyle = fill; g.fillRect(-w / 2, -d / 2, w, d);
+        if (line) { g.lineWidth = 0.25; g.strokeStyle = line; g.strokeRect(-w / 2, -d / 2, w, d); }
+        g.restore();
+      };
+      g.fillStyle = "#41703d"; g.fillRect(-54, -44, 108, 104);                 // 바깥 숲
+      const glade = g.createRadialGradient(C.x, C.z, C.r * 0.3, C.x, C.z, C.r + 5);
+      glade.addColorStop(0, "#a3d07a"); glade.addColorStop(0.8, "#8cc068"); glade.addColorStop(1, "rgba(140,192,104,0)");
+      dot(C.x, C.z, C.r + 5, glade);                                          // 걸어 다니는 풀밭
+      g.lineCap = "round"; g.lineJoin = "round";
+      for (const [w, color] of [[4.2, "#c9ad7c"], [3.2, "#ecd9b0"]]) {        // 산책로
+        g.beginPath();
+        for (let z = 43; z >= -15; z -= 1) g.lineTo(pathX(z), z);
+        g.lineWidth = w; g.strokeStyle = color; g.stroke();
+      }
+      dot(0, -15.5, 5.6, "#ecd9b0"); dot(0, 37.5, 4, "#ecd9b0");             // 큰 나무 쉼터 · 입구
+      for (const p of PLANT_SPOTS) dot(p.x, p.z, 1.3, "#dcc494");
+      g.save(); g.translate(-9, 5); g.rotate(-0.2); g.scale(1, 0.74);         // 연못
+      dot(0, 0, 3.4, "#7cc6ea", "#eaf8ff"); g.restore();
+      for (const key in batch) {
+        const name = key.split("|")[0], far = key.includes("|far");
+        for (const it of batch[key]) {
+          if (name === "bigtree" || Math.abs(it.x) > 56 || it.z < -46 || it.z > 62) continue;
+          if (name.startsWith("tree_")) dot(it.x, it.z, it.h * 0.2, far ? "#356334" : "#4c8b45", far ? null : "#2f5d31");
+          else if (name === "bush") dot(it.x, it.z, 0.55, "#5d9c4e");
+          else if (name === "rock") dot(it.x, it.z, 0.45, "#b3b7a8", "#7e8377");
+          else if (name === "sapling") dot(it.x, it.z, 0.35, "#c9ee9a", "#5d9c4e");
+          else if (name === "bench") box(it.x, it.z, 1.7, 0.7, it.yaw, "#9a653c", "#5a371c");
+          else if (name === "cabin") { box(it.x, it.z, 6.2, 5, it.yaw, "#c0714a", "#6e3b22"); box(it.x, it.z, 6.2, 0.5, it.yaw, "#8f4e31"); }
+          else if (name === "gate") box(it.x, it.z, 5.4, 1.1, 0, "#9a653c", "#5a371c");
+          else if (name === "barrow") box(it.x, it.z, 1.3, 0.9, it.yaw, "#b8854f", "#5a371c");
+        }
+      }
+      dot(0, -17, 6.4, "#3f7f3e", "#2a5a2d"); dot(-0.8, -18, 4, "#56a04d"); dot(0, -17, 0.9, "#7a5233"); // 큰 나무
+      box(-4.8, 28.5, 3, 0.6, 0.5, "#f6eed8", "#7a5233");                     // 포스터 안내판
+    });
+
     return {
       scene: s, spots, clickables, colliders,
-      enter() { missionEl.hidden = false; showMission(); },
+      enter() {
+        missionEl.hidden = false; showMission();
+        for (const p of FOREST_NEWS.photos) new Image().src = fileUrl(p.src); // 심자마자 바로 뜨도록 미리 받아 둡니다
+      },
       leave() { missionEl.hidden = true; },
       bounds: { cx: C.x, cz: C.z, r: C.r },
       spawn: new THREE.Vector3(0, 0, 34.5), yaw: 0,
       update(dt) { mt += dt; motes.rotation.y = mt * 0.012; motes.position.y = Math.sin(mt * 0.4) * 0.35; updateMission(dt); },
+      // 길잡이: 미니맵 바탕, 지금 가야 할 곳(가장 가까운 곳을 화살표가 가리킴), 미니맵에 찍을 표시
+      map: { layer, back: "#41703d" },
+      goals() {
+        if (mission.done === mission.total) return [];
+        if (mission.have === 0) return [{ x: BARROW.x, z: BARROW.z, r: 2.6 }];
+        return plots.filter(p => !p.planted && !(acting && acting.plot === p)).map(p => ({ x: p.x, z: p.z, r: 2.2 }));
+      },
+      pins() { return plots.filter(p => p.planted).map(p => ({ x: p.x, z: p.z, kind: "tree" })); },
+      overheadOff() { return mission.done === mission.total && mission.cheer > 9; }, // 다 심은 뒤에는 잠시 보여 주고 치웁니다
     };
   });
 }
@@ -3280,6 +3435,7 @@ let jumpQueued = false;
 
 /* ---------- 키보드 ---------- */
 window.addEventListener("keydown", e => {
+  if (photoInput(e)) { e.preventDefault(); return; }
   if (!modalEl.hidden) { if (e.code === "Escape") closeModal(); return; }
   if (running && !paused) { // E는 모든 행동, F는 묘목 받기·심기, C는 앉기·일어서기
     if (e.code === "KeyC" && seated) { pos.set(seated.outX, 0, seated.outZ); seated = null; captionId = undefined; return; }
@@ -3341,7 +3497,17 @@ function enterWorld(go) {
   if (world.leave) world.leave();
   for (const k in heroPose) heroPose[k] = 0;
   world = worlds[go];
+  worldId = go;
   if (world.enter) world.enter();
+  // 길잡이(미니맵·머리 위 미션)는 공간이 map 을 줄 때만 켭니다
+  const guided = !!world.map;
+  document.body.classList.toggle("has-radar", guided);
+  missionHud.classList.toggle("over", guided);
+  missionHud.classList.remove("off");
+  if (!guided) { missionHud.style.transform = ""; missionHud.dataset.dist = ""; }
+  placeEl.textContent = DEST[go] ? DEST[go].name : "";
+  world.scene.add(goalMark);
+  goalMark.visible = false;
   seated = null; acting = null; activeSpot = null; actEl.hidden = true;
   CAM.dist = CHAR_DEFS[charId].cam.dist; CAM.height = CHAR_DEFS[charId].cam.height;
   pos.copy(world.spawn); yaw = world.yaw; pitch = 0.28; vy = 0; onGround = true;
@@ -3369,6 +3535,7 @@ document.getElementById("yes").addEventListener("click", () => {
 document.getElementById("no").addEventListener("click", closeModal);
 modalEl.addEventListener("pointerdown", e => { if (e.target === modalEl) closeModal(); });
 function rotate(dx, dy, s) {
+  if (paused) return; // 확인 창·사진 카드가 떠 있는 동안에는 시점을 돌리지 않습니다
   yaw -= dx * s; pitch += dy * s;
   pitch = Math.max(-0.3, Math.min(1.1, pitch));
 }
@@ -3516,6 +3683,170 @@ function updateCaption() {
   if (canAct) actEl.innerHTML = `${best.label || "이동"}<kbd>${(best.hot || "KeyE").slice(3)}</kbd>`;
 }
 
+/* ---------- 길잡이: 미니맵 · 머리 위 미션 · 목적지 화살표 ----------
+   공간이 map(위에서 본 바탕 그림)과 goals()(지금 가야 할 곳들)를 주면 켜집니다.
+   미니맵은 카메라가 보는 쪽이 위로 가도록 돌고, 목적지가 범위 밖이면 테두리에 붙습니다. */
+const radarEl = document.getElementById("radar"), mapEl = document.getElementById("minimap"), mapG = mapEl.getContext("2d");
+const placeEl = document.getElementById("place"), guideEl = document.getElementById("guide"), guideSvg = guideEl.querySelector("svg");
+const missionHud = document.getElementById("mission");
+const MAP_RANGE = 24; // 미니맵 반지름에 담기는 거리(m)
+let hudOff = false, mapPx = 0, guideT = 0, worldId = "";
+function mapLayer(x0, z0, x1, z1, paint) { // 공간 전체를 위에서 본 그림을 한 번만 그려 둡니다. paint 는 m 단위 좌표로 그립니다.
+  const ppu = 8, c = document.createElement("canvas");
+  c.width = Math.round((x1 - x0) * ppu); c.height = Math.round((z1 - z0) * ppu);
+  const g = c.getContext("2d");
+  g.scale(ppu, ppu); g.translate(-x0, -z0);
+  paint(g);
+  return { canvas: c, x0, z0, w: x1 - x0, h: z1 - z0 };
+}
+// 목적지 위에 떠서 까딱이는 표시(뒤집힌 사각뿔). 조명과 상관없이 보이도록 면마다 밝기를 다르게 칠합니다.
+const goalMark = (() => {
+  const geo = new THREE.ConeGeometry(0.5, 0.9, 4).toNonIndexed();
+  geo.rotateX(Math.PI);
+  const base = new THREE.Color(0xffc81f).convertSRGBToLinear(); // 화면 출력이 sRGB 라 꼭짓점 색은 선형 값으로 넣습니다
+  const p = geo.attributes.position, col = new Float32Array(p.count * 3), n = new THREE.Vector3(), a = new THREE.Vector3(), b = new THREE.Vector3(), c = new THREE.Vector3();
+  for (let i = 0; i < p.count; i += 3) {
+    a.fromBufferAttribute(p, i); b.fromBufferAttribute(p, i + 1); c.fromBufferAttribute(p, i + 2);
+    n.copy(b).sub(a).cross(c.sub(a)).normalize();
+    const k = n.y > 0.9 ? 1.25 : 0.5 + 0.6 * Math.max(0, n.x * 0.62 + n.z * 0.78); // 윗면은 밝게, 옆면은 방향에 따라 명암
+    for (let j = 0; j < 3; j++) col.set([base.r * k, base.g * k, base.b * k], (i + j) * 3);
+  }
+  geo.setAttribute("color", new THREE.BufferAttribute(col, 3));
+  const g = new THREE.Group();
+  g.add(new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ vertexColors: true, fog: false })));
+  const hull = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ color: 0x4a3200, side: THREE.BackSide, fog: false }));
+  hull.scale.setScalar(1.2);
+  g.add(hull);
+  g.visible = false;
+  return g;
+})();
+function drawMinimap(goals, goal) {
+  const dpr = Math.min(window.devicePixelRatio || 1, 2), px = Math.round(mapEl.clientWidth * dpr);
+  if (!px) return;
+  if (px !== mapPx) mapEl.width = mapEl.height = mapPx = px;
+  const g = mapG, R = px / 2, k = R / MAP_RANGE, L = world.map.layer, u = px / 152; // u = 152px 기준 굵기 단위
+  g.setTransform(1, 0, 0, 1, 0, 0);
+  g.clearRect(0, 0, px, px);
+  g.save();
+  g.beginPath(); g.arc(R, R, R, 0, Math.PI * 2); g.clip();
+  g.fillStyle = world.map.back || "#333"; g.fillRect(0, 0, px, px);
+  g.translate(R, R); g.rotate(yaw); g.scale(k, k); g.translate(-pos.x, -pos.z);
+  g.imageSmoothingQuality = "high";
+  g.drawImage(L.canvas, L.x0, L.z0, L.w, L.h);
+  if (goal) { // 가장 가까운 목적지까지 점선
+    g.setLineDash([1.2, 1.0]); g.lineDashOffset = -guideT * 3; g.lineCap = "butt";
+    g.lineWidth = 0.62; g.strokeStyle = "rgba(60,40,0,0.55)";
+    g.beginPath(); g.moveTo(pos.x, pos.z); g.lineTo(goal.x, goal.z); g.stroke();
+    g.lineWidth = 0.42; g.strokeStyle = "#ffd84a"; g.stroke();
+    g.setLineDash([]);
+  }
+  g.restore();
+  // 표시는 화면에 똑바로 그립니다
+  const cy = Math.cos(yaw), sy = Math.sin(yaw);
+  const place = (x, z, pad) => {
+    const dx = (x - pos.x) * k, dz = (z - pos.z) * k;
+    let mx = dx * cy - dz * sy, my = dx * sy + dz * cy;
+    const d = Math.hypot(mx, my), lim = R - pad * u, out = d > lim;
+    if (out) { mx *= lim / d; my *= lim / d; }
+    return { x: R + mx, y: R + my, out };
+  };
+  const disc = (x, y, r, fill, line, lw) => {
+    g.beginPath(); g.arc(x, y, r, 0, Math.PI * 2); g.fillStyle = fill; g.fill();
+    if (line) { g.lineWidth = lw; g.strokeStyle = line; g.stroke(); }
+  };
+  for (const q of world.pins ? world.pins() : []) { // 심은 나무 같은 고정 표시(범위 밖이면 그리지 않음)
+    const m = place(q.x, q.z, 6);
+    if (!m.out) disc(m.x, m.y, 4.2 * u, "#2f9d57", "#ffffff", 1.6 * u);
+  }
+  const pulse = 0.5 + 0.5 * Math.sin(guideT * 5);
+  for (const q of goals) {
+    const m = place(q.x, q.z, 9), main = q === goal;
+    if (main) { g.globalAlpha = 0.55 * (1 - pulse); disc(m.x, m.y, (7 + 9 * pulse) * u, "#ffd84a"); g.globalAlpha = 1; }
+    disc(m.x, m.y, (main ? 6 : 4.6) * u * (m.out ? 0.85 : 1), "#ffd84a", "#3a2a00", 1.8 * u);
+  }
+  // 북쪽 표시
+  const nx = R + sy * (R - 10 * u), ny = R - cy * (R - 10 * u);
+  disc(nx, ny, 7.5 * u, "rgba(12,12,20,0.82)");
+  g.fillStyle = "#fff"; g.font = `700 ${Math.round(9.5 * u)}px system-ui, sans-serif`; g.textAlign = "center"; g.textBaseline = "middle";
+  g.fillText("N", nx, ny + 0.5 * u);
+  // 캐릭터: 몸이 향한 쪽을 가리키는 화살촉
+  g.save(); g.translate(R, R); g.rotate(yaw - heroYaw);
+  g.beginPath(); g.moveTo(0, -9 * u); g.lineTo(6.6 * u, 7 * u); g.lineTo(0, 3.4 * u); g.lineTo(-6.6 * u, 7 * u); g.closePath();
+  g.fillStyle = "#ffffff"; g.fill(); g.lineWidth = 1.8 * u; g.lineJoin = "round"; g.strokeStyle = "#14141f"; g.stroke();
+  g.restore();
+}
+const headV = new THREE.Vector3();
+function updateGuide(dt) {
+  guideT += dt;
+  const on = running && !hudOff && !!world.map;
+  radarEl.hidden = !on;
+  if (!on) { guideEl.hidden = true; goalMark.visible = false; return; }
+  const goals = world.goals ? world.goals() : [];
+  let goal = null, dist = Infinity;
+  for (const q of goals) { const d = Math.hypot(q.x - pos.x, q.z - pos.z); if (d < dist) { dist = d; goal = q; } }
+  drawMinimap(goals, goal);
+
+  // 목적지 위 표시
+  const busy = !!acting || paused;
+  goalMark.visible = !!goal && !acting;
+  if (goal) {
+    goalMark.position.set(goal.x, groundAt(goal.x, goal.z) + 3.1 + Math.sin(guideT * 3.2) * 0.2, goal.z);
+    goalMark.rotation.y = guideT * 1.6;
+    goalMark.scale.setScalar(Math.max(0.6, Math.min(1.5, 0.42 + dist * 0.055))); // 가까우면 작게, 멀면 크게(화면에서 비슷한 크기로)
+  }
+  // 머리 위 미션 안내와 화살표: 머리 꼭대기를 화면 좌표로 옮겨 그 위에 띄웁니다
+  headV.set(pos.x, pos.y + CHAR_DEFS[charId].height + 0.16, pos.z).project(camera);
+  const x = (headV.x + 1) / 2 * window.innerWidth, y = Math.max(104, (1 - headV.y) / 2 * window.innerHeight);
+  const half = missionHud.offsetWidth / 2 + 8, lx = Math.max(half, Math.min(window.innerWidth - half, x)); // 안내는 화면 안에 머물게
+  missionHud.style.transform = `translate3d(${lx.toFixed(1)}px, ${y.toFixed(1)}px, 0) translate(-50%, -100%)`;
+  missionHud.classList.toggle("off", busy || headV.z > 1 || !!(world.overheadOff && world.overheadOff()));
+  const near = !goal || dist < goal.r * 0.95; // 행동 단추가 뜰 만큼 가까우면 화살표와 거리를 거둡니다
+  const label = near ? "" : Math.round(dist) + "m";
+  if (missionHud.dataset.dist !== label) missionHud.dataset.dist = label;
+  guideEl.hidden = near || busy;
+  if (!guideEl.hidden) {
+    const dx = goal.x - pos.x, dz = goal.z - pos.z;
+    const ahead = -dx * Math.sin(yaw) - dz * Math.cos(yaw), side = dx * Math.cos(yaw) - dz * Math.sin(yaw); // 카메라 기준 앞·오른쪽
+    guideEl.style.transform = `translate3d(${x.toFixed(1)}px, ${(y - missionHud.offsetHeight - 8).toFixed(1)}px, 0)`;
+    guideSvg.style.transform = `rotate(${Math.atan2(side, ahead).toFixed(3)}rad) translateY(${(-2 - 3 * Math.sin(guideT * 6)).toFixed(1)}px)`;
+  }
+}
+
+/* ---------- 사진 카드: 미션 한 단계를 마치면 실제 활동 사진을 잠깐 보여 줍니다 ---------- */
+const photoEl = document.getElementById("photo");
+let photoTimer = 0, photoAt = 0;
+function showPhoto(card) { // { src, cap, from, step }
+  document.getElementById("photo-img").src = fileUrl(card.src);
+  document.getElementById("photo-img").alt = card.cap;
+  document.getElementById("photo-step").textContent = card.step;
+  document.getElementById("photo-cap").textContent = card.cap;
+  // 출처는 낱말 안에서 줄이 끊기지 않게 낱말마다 묶습니다
+  document.getElementById("photo-from").replaceChildren(...card.from.split(" ").flatMap((w, i) => {
+    const el = document.createElement("span");
+    el.style.whiteSpace = "nowrap"; el.textContent = w;
+    return i ? [" ", el] : [el];
+  }));
+  photoEl.hidden = false;
+  paused = true; photoAt = performance.now();
+  for (const k in keys) keys[k] = false;
+  resetJoy(); look = null; tap = null;
+  clearTimeout(photoTimer);
+  photoTimer = setTimeout(closePhoto, 9000);
+}
+function closePhoto() {
+  if (photoEl.hidden) return;
+  clearTimeout(photoTimer);
+  photoEl.hidden = true;
+  paused = false;
+}
+// 새로 누른 키·화면 누르기로 닫습니다(누르고 있던 키의 반복 입력과 뜨자마자의 입력은 무시).
+function photoInput(e) {
+  if (photoEl.hidden) return false;
+  if (!e.repeat && performance.now() - photoAt > 600) closePhoto();
+  return true;
+}
+window.addEventListener("pointerdown", e => { if (photoInput(e)) { e.stopPropagation(); e.preventDefault(); } }, true);
+
 /* ---------- 루프 ---------- */
 const clock = new THREE.Clock();
 let running = false;
@@ -3530,6 +3861,7 @@ function frame() {
   billU.uHero.value.copy(pos);
   capeU.uFlutter.value += (walkAmt - capeU.uFlutter.value) * Math.min(1, dt * 6);
   if (world.update) world.update(dt);
+  updateGuide(dt);
   renderer.render(world.scene, camera);
   requestAnimationFrame(frame);
 }
@@ -3616,7 +3948,12 @@ if (QS.get("world") || QS.get("auto")) {
     if (QS.get("face")) heroYaw = Number(QS.get("face"));
     if (QS.get("pitch")) pitch = Number(QS.get("pitch"));
     if (QS.get("walk")) { walkAmt = 1; walkPhase = Number(QS.get("walk")); paused = true; }
-    if (QS.get("hud") === "0") { joyEl.hidden = true; jumpEl.hidden = true; swapEl.hidden = true; document.getElementById("mission").hidden = true; document.getElementById("keys").hidden = true; }
+    if (QS.get("hud") === "0") { hudOff = true; joyEl.hidden = true; jumpEl.hidden = true; swapEl.hidden = true; document.getElementById("mission").hidden = true; document.getElementById("keys").hidden = true; }
+    for (const k of (QS.get("act") || "").split(",")) { // ?act=barrow,plot0 : 그 지점의 행동을 바로 실행
+      const sp = k && world.spots.find(q => q.key === k);
+      if (sp && sp.act) sp.act();
+    }
+    if (QS.get("photo")) { const card = forestPhoto(Number(QS.get("photo")) - 1); if (card) showPhoto(card); }
     poseHero(); updateCamera();
     document.title = "ready";
   });
